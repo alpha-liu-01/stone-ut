@@ -1142,7 +1142,7 @@ Image `out/halium14/boot-ut.img` SHA256 `7b06d62750bbe2e1266f9b0b9b47de104abae89
 - It is `f67b7e3f…` (the slot fix, `docs/roadmap-release.md` item 18) plus `bt-volume.py`, `stone-bt-volume.service` and its `pulseaudio.service.wants` link.
 - `bt-volume.py` differs from the tested copy only in one comment line, the item number.
 - Kernel identical; the recovery's files are identical.
-- Not yet written. After flashing, check that `stone-bt-volume` is active (`systemctl --user status stone-bt-volume`), and that the earbuds' sink is at 100 % after they connect.
+- Superseded by `9434056d…`, which adds NTSync (`docs/roadmap-release.md` item 19). After flashing that one, check that `stone-bt-volume` is active (`systemctl --user status stone-bt-volume`), and that the earbuds' sink is at 100 % after they connect.
 
 Also seen: ofono now logs every binder radio message as a hex dump (`ofonod-wrapper`, `imsradio0`), which buries everything else in its journal. It does not come from this port's configuration (no `-d`, nothing in `binder.conf`). It may have come with the 2026-11-12 upgrade of `ofono-binder-plugin`; not looked at yet.
 

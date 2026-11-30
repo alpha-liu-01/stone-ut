@@ -14,6 +14,10 @@ Checked for boot image `ca678721…` (kernel `#20`, patches `0001`–`0015`), 20
 - **As a git branch:** `sh tools/make-kernel-fork.sh DIR boot-<image>` makes the branch `stone-ut`: the base, one commit per patch, and a commit adding the fragment. The hashes are reproducible. Tags: `boot-ca678721` (kernel `#20`, patches `0001`–`0015`) is `e0144c10e252262c32c66aac064f8345aa2f3ad4`; `boot-16bfa7b0` (kernel `#18`, `0001`–`0010`) is `4880119163f88ac5a62aa1a1a020fded1b870413`.
 - **Build:** `sh build.sh kernel` (clang/lld 21, binutils from gcc 13.3.0).
 - **Module:** `hci_vhci.ko` (`drivers/bluetooth/hci_vhci.c`, which no patch changes) comes from the same build directory.
+- **Module:** `ntsync.ko`, an external module built in the same build directory (`M=`):
+  - source: [kernel/ntsync/](kernel/ntsync/), Linux v6.18's `drivers/misc/ntsync.c` (SHA256 `2fb92d6befb6a67cfba3ccab51bd65bc313994fe5c20c1223d3b79cb74129e45`) and `include/uapi/linux/ntsync.h` (SHA256 `006437ee52a3e04f921df77081eb5c21c44c71f598b10ac534c6ef9e78296262`), unchanged;
+  - changes: `0001-ntsync-build-on-linux-5.4.patch`, applied at build time;
+  - the kernel `Image` does not change with it.
 
 ### busybox (the initramfs's `/bin/busybox`)
 

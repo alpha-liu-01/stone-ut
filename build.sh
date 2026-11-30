@@ -4,7 +4,8 @@
 #
 #   sh build.sh            all three; the rootfs step only when
 #                          out/halium14/rootfs-tree does not exist yet
-#   sh build.sh kernel     kernel/build-14/arch/arm64/boot/Image (+ hci_vhci.ko)
+#   sh build.sh kernel     kernel/build-14/arch/arm64/boot/Image (+ hci_vhci.ko,
+#                          ntsync/ntsync.ko)
 #   sh build.sh rootfs     out/halium14/rootfs-tree and userdata-ut.img (8 GiB),
 #                          rebuilt from scratch
 #   sh build.sh boot       out/halium14/boot-ut.img
@@ -108,7 +109,18 @@ build_kernel() {
     rm -rf "$cfg"
 
     kmake "$KOUT" -j"$JOBS" Image modules
-    ls -l "$KOUT/arch/arm64/boot/Image" "$KOUT/drivers/bluetooth/hci_vhci.ko"
+
+    # NTSync (docs/roadmap-release.md item 19): upstream v6.18's driver as an
+    # external module, with kernel/ntsync/*.patch for 5.4. Built through the
+    # kernel's own build (M=), so it gets the kernel's toolchain, CFI and LTO
+    # flags, and its symbol versions; the kernel image does not change.
+    nt="$KOUT/ntsync"
+    rm -rf "$nt"
+    mkdir -p "$nt"
+    cp -R "$ROOT/kernel/ntsync/." "$nt/"
+    for p in "$nt"/*.patch; do patch -s -p1 -d "$nt" <"$p"; done
+    kmake "$KOUT" M="$nt" modules
+    ls -l "$KOUT/arch/arm64/boot/Image" "$KOUT/drivers/bluetooth/hci_vhci.ko" "$nt/ntsync.ko"
     sha256sum "$KOUT/arch/arm64/boot/Image"
 }
 

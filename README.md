@@ -20,6 +20,7 @@ Tested on one `sunstone_cn` unit (Redmi Note 12 5G, China) in November 2026.
 - cameras (with flash), the flashlight toggle, hardware video decoding;
 - sensors, GNSS, fingerprint unlock;
 - USB (MTP, adb), microSD, IR emitter;
+- NTSync (`/dev/ntsync`) for Wine, as a module built against this kernel;
 - offline charging, recovery (Volume Up + Power).
 
 **Not checked yet:** battery life and deep sleep, hotspot, flight mode, torch, double tap to wake, Waydroid, both SIMs in calls at once, Bluetooth headsets other than the one tested. See [docs/roadmap-release.md](docs/roadmap-release.md), item 11.

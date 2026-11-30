@@ -55,6 +55,7 @@ Checked 2026-11-11 for this document:
 16. Top panel: an indicator sits on the front camera.
 17. Unofficial distribution: publish the port without waiting for UBports' approval.
 18. Install on either slot: crDroid on slot `_a` hung on the boot logo.
+19. NTSync for Wine on this 5.4 kernel.
 
 ## 1. Recovery
 
@@ -1097,6 +1098,61 @@ Not tested here: a real boot from slot `_a`, because this unit's slot `_a` holds
 - It is `16e2850b…` (item 16) plus the new `stone-vendor-fixups.py` and the `init` comment. The script in the image is byte-identical to the tested one.
 - Kernel identical. The recovery's 466 files are identical; its archive differs only in cpio inode numbers and timestamps.
 - Not written: superseded by `7b06d627…`, which adds the Bluetooth music volume fix (`docs/roadmap-hardware-2.md` item 13).
+
+## 19. NTSync for Wine
+
+Goal: `/dev/ntsync` on this kernel, so Wine (UTDeck's runtimes) keeps its Windows waits out of wineserver.
+- 5.4 has no `futex_waitv`, so Proton's fsync cannot work here; NTSync is the only fast synchronization.
+- A wineserver round trip costs 17-25 µs on stone (UTDeck stage 3.3), against about 5 µs on the OnePlus Ace 5.
+- There, NTSync took NFSMW from 38 to 60 fps on a cool phone (UTDeck stage 6.4).
+- Wine opens `/dev/ntsync` by itself when it exists, so nothing else is needed for UTDeck.
+
+What was found (2026-11-29):
+- No 5.4 backport exists. The nearest is FlopKernel's for Android 5.10.
+- Upstream v6.18's driver needs two things this kernel lacks:
+  - **lockdep macros:** `lockdep_assert()` and `LOCK_STATE_NOT_HELD`, from 5.11 and 5.13.
+  - **a timer export:** `schedule_hrtimeout_range_clock()` exists in 5.4, but is not exported to modules. Every NTSync timeout uses it, with either clock.
+- Everything else it calls is exported here, including `compat_ptr_ioctl`. It uses no `cleanup.h` or scoped locks.
+- A NULL `.llseek` (upstream dropped `no_llseek`) falls back to `no_llseek` in 5.4's `vfs_llseek()`.
+- UTDeck's note had the kernel as `5.4.302-qgki` in `kernel/build`. The running kernel is `5.4.283~positron/42e99ef7` #20, from `kernel/build-14`; that note's remark about the missing timer export is right for it.
+- The kernel is built with Clang CFI and LTO. A module must therefore be built through the kernel's own build, with its toolchain and flags.
+
+### Fix: an external module
+
+- `kernel/ntsync/` holds upstream v6.18's `ntsync.c` and `include/uapi/linux/ntsync.h`, unchanged (SHA256 in `SOURCES.md`), and `0001-ntsync-build-on-linux-5.4.patch`:
+  - the two lockdep macros, empty with lockdep off (as upstream makes them; this kernel has lockdep off), upstream's check with it on;
+  - 5.4's own `schedule_hrtimeout_range_clock()` as a static function in the module. On this kernel (`CONFIG_DEBUG_OBJECTS_TIMERS` off) it uses only exported calls (`hrtimer_init_sleeper`, `hrtimer_sleeper_start_expires`, `hrtimer_cancel`) and inline helpers. `__sched` comes from `<linux/sched/debug.h>`.
+- `sh build.sh kernel` builds it after the kernel with `M=kernel/build-14/ntsync`, so it gets the kernel's clang, CFI and LTO flags and its symbol versions. **The kernel `Image` does not change** (SHA256 `97d7776b…` before and after).
+- The result has vermagic `5.4.283~positron/42e99ef7 SMP preempt mod_unload modversions aarch64`, and its 36 versioned symbols all match `kernel/build-14/Module.symvers`.
+- One compiler warning, from 5.4's `typecheck()` in `u64_to_user_ptr()` (a const dummy left uninitialized, only its type compared), is harmless.
+- The boot image ships it as `/usr/lib/modules/stone/ntsync.ko`; `build-boot-image.sh` stops if it is missing.
+- `stone-ntsync.service` (`multi-user.target`) loads it with `insmod`, like `stone-vhci`. It skips itself if `/dev/ntsync` already exists.
+- Games that misbehave can opt out in UTDeck (`UTDECK_NTSYNC=0`).
+
+### Live test (2026-11-29, on the running kernel #20, module loaded by hand)
+
+- `insmod`: `/dev/ntsync` is `crw-rw-rw-` (misc, 10:97, the driver's own mode). The kernel log has only "loading out-of-tree module taints kernel".
+- The taint value became 4612. Of that, O (out of tree) is the module's. S (CPU out of spec) and W were set before it: W comes from two `pm_qos_remove_request` warnings raised by PulseAudio's ALSA threads at 19.6 s and 24.9 s. That is a separate, older issue.
+- `tools/phone-debug/stone-ntsync-test.py` (as phablet, through the ioctls) passed 14 of 14 checks:
+  - **semaphores:** a wait takes a count; a release returns the old count;
+  - **timeouts:** 100 ms on the monotonic clock and on the realtime clock both returned `ETIMEDOUT` after 101 ms; an already-past timeout returned at once;
+  - **wakes:** an auto-reset event set by another process wakes the wait, with a timeout and with an infinite one;
+  - **signals:** a signal interrupts an infinite wait;
+  - **wait-all:** a semaphore and a mutex are taken together, and not while the semaphore is 0;
+  - **mutexes:** the owner unlocks; when an owner is killed, the next waiter gets `EOWNERDEAD` and the mutex;
+  - **ping-pong:** 2000 rounds between two processes, 146-162 µs a round. That is mostly Python's own cost, not a measure of NTSync.
+- `rmmod`, then `insmod` again: the device went away and came back, and the test passed 14 of 14 again.
+- No warning, CFI report or hung task in the kernel log since the first load.
+
+Image `out/halium14/boot-ut.img` SHA256 `9434056d1415fc2548b544a4fda4911d6c167441a8b4f2aae6dcad2e1c2c3c87` (copy `boot-ut-9434056d.img`), kernel `#20`.
+- It is `7b06d627…` (`docs/roadmap-hardware-2.md` item 13, the Bluetooth music volume) plus `ntsync.ko`, `stone-ntsync.service` and its `multi-user.target.wants` link.
+- `ntsync.ko` is byte-identical to the tested module (SHA256 `b8da8586…`).
+- Kernel identical (`Image` `97d7776b…`); the recovery's files are identical.
+- Not yet written.
+
+Next:
+- Flash the image and check that the module is loaded at boot: `systemctl status stone-ntsync`, `ls -l /dev/ntsync`.
+- Measure with UTDeck: `syncbench` (round trip and ping-pong), then a CPU-bound game against wineserver, as in UTDeck stage 6.4.
 
 ## Sources
 

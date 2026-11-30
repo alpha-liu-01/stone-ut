@@ -70,6 +70,12 @@ if [ -f "$VHCI" ]; then
     mkdir -p "$STAGE/root/stone-rootfs/usr/lib/modules/stone"
     cp "$VHCI" "$STAGE/root/stone-rootfs/usr/lib/modules/stone/hci_vhci.ko"
 fi
+# NTSync for Wine (docs/roadmap-release.md item 19), built by build.sh kernel
+# against the same kernel tree as the Image below; stone-ntsync.service loads it.
+NTSYNC="$ROOT/kernel/build-14/ntsync/ntsync.ko"
+[ -f "$NTSYNC" ] || { echo "error: $NTSYNC missing; run sh build.sh kernel" >&2; exit 1; }
+mkdir -p "$STAGE/root/stone-rootfs/usr/lib/modules/stone"
+cp "$NTSYNC" "$STAGE/root/stone-rootfs/usr/lib/modules/stone/ntsync.ko"
 # The patched telephony handler (UCM port names) and the APN database with
 # the MVNO rules are generated on the phone from the installed packages, at
 # boot and after every dpkg run (usr/lib/stone/update-fixups.py), so a package

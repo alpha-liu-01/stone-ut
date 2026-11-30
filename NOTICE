@@ -12,6 +12,12 @@ kernel/patches/*.patch, kernel/config/*
     branch 14.0, commit 42e99ef7fcd885b2e8c2ebbc7e0c700f1294c52d).
     GPL-2.0, like the kernel they apply to.
 
+kernel/ntsync/*
+    The NTSync driver from Linux v6.18 (drivers/misc/ntsync.c and
+    include/uapi/linux/ntsync.h, by Elizabeth Figura, unchanged), and this
+    repository's patch and Kbuild file that build it as a module of the kernel
+    above. GPL-2.0 (the uapi header: GPL-2.0 WITH Linux-syscall-note).
+
 tools/mkbootimg/mkbootimg.py, tools/mkbootimg/unpack_bootimg.py
     From AOSP (platform/system/tools/mkbootimg).
     Copyright The Android Open Source Project. Apache-2.0.
@@ -57,7 +63,8 @@ but it combines the following with the files above:
 - patched copies of UBports binaries, made at build time from the exact
   package versions in the Ubuntu Touch root filesystem:
   lomiri-telephony-service-handler (GPL-3.0) and Halium's
-  libaudioclient.so (Apache-2.0); and hci_vhci.ko from the kernel (GPL-2.0).
+  libaudioclient.so (Apache-2.0); hci_vhci.ko from the kernel (GPL-2.0);
+  and ntsync.ko, built from kernel/ntsync against the kernel (GPL-2.0).
 
 tools/fetch-inputs.sh lists where each input comes from, pinned by SHA256.
 docs/roadmap-release.md, item 4, tracks the corresponding sources that have
