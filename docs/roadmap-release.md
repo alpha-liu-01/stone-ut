@@ -1096,7 +1096,7 @@ Not tested here: a real boot from slot `_a`, because this unit's slot `_a` holds
 - Image `out/halium14/boot-ut.img` SHA256 `f67b7e3f1bae71862f4e4bfc03a85d1d9c10a039ab4b30739d505fdaa5c30867` (copy `boot-ut-f67b7e3f.img`), kernel `#20`.
 - It is `16e2850b…` (item 16) plus the new `stone-vendor-fixups.py` and the `init` comment. The script in the image is byte-identical to the tested one.
 - Kernel identical. The recovery's 466 files are identical; its archive differs only in cpio inode numbers and timestamps.
-- Not yet written.
+- Not written: superseded by `7b06d627…`, which adds the Bluetooth music volume fix (`docs/roadmap-hardware-2.md` item 13).
 
 ## Sources
 

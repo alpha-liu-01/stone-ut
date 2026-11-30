@@ -1103,9 +1103,46 @@ Fix: `usr/lib/stone/bt-address.sh`, `stone-bt-address.service` (after `lxc-andro
 - A traced retry (`stone-bt-call-debug.sh`, 2026-11-16) did not reproduce it: the earbuds were not in sniff mode, and both calls got eSCO mSBC links at once.
 - Next time: start the trace before the call. A kernel-side timeout for `HCI_CONN_SCO_SETUP_PEND` is the likely fix, once a trace confirms the cause.
 
-### Quiet music (open)
+### Quiet music: the earbuds' own volume (done)
 
-- A2DP was quiet at first (3/4 of the slider was "acceptable") and normal after a call. Not investigated yet. Since the address fix the earbuds use their older pairing, which may carry a different stored volume (AVRCP absolute volume, or PulseAudio's per-device volume).
+- A2DP was quiet at first (3/4 of the slider was "acceptable") and normal after a call.
+
+The same issue, with its cause and fix, was found on the Xperia 1 VI port (giuliac-ut, `docs/stage4-hardware.md` item 15, commit `0cc342e1`), which has the same PulseAudio setup. On this unit (2026-11-29, earbuds connected after a boot, music playing, no call yet; PulseAudio 16.1):
+
+| Volume | Value |
+|---|---|
+| the earbuds' A2DP sink (hardware volume) | **31 %, -30.1 dB** |
+| BlueZ's `MediaTransport1.Volume` (0 to 127) | **40** |
+| the music stream (role `multimedia`, what the slider sets) | 30 % |
+
+Why:
+- Ubuntu Touch's slider sets the per-role stream volume, and every sink is meant to stay at 100 %.
+- An A2DP sink is different. `module-bluez5-discover` uses AVRCP absolute volume (its default), so the sink volume is the earbuds' own, and PulseAudio reads it from them when they connect. `module-device-restore` is not loaded, so the 31 % is the volume the earbuds remembered.
+- The music played at 30 % of 31 %. A call sets the earbuds' speaker volume over HFP (`+VGS`: `call_volume.py`, from the call slider), and these earbuds keep one volume for calls and music. That is why music sounded normal after a call.
+
+Fix, taken from giuliac-ut and limited to A2DP sinks:
+- `usr/lib/stone/bt-volume.py`, with the user unit `stone-bt-volume.service` (wanted by `pulseaudio.service`, part of it).
+- It watches PulseAudio (`pactl subscribe`). Every A2DP sink that appears, and any present at start, is set to 100 %, which sends 127 to the earbuds. The slider is then the only volume, as on the speaker.
+- It acts only when a sink appears, so the earbuds' own buttons still work while they stay connected. After a call the A2DP sink is created again, and set again.
+- HFP sinks are left alone, because `call_volume.py` sets the call volume.
+- The log line does not name the sink, whose name carries the address.
+
+Live test (2026-11-29, `tools/phone-debug/stone-bt-volume-test.sh`, the helper as a transient user unit from `/home/phablet`):
+
+| Step | A2DP sink | Transport volume |
+|---|---|---|
+| before | 31 % | 40 |
+| helper started | 100 % | 127 |
+| sink lowered to 31 % | 31 % (left alone) | 39 |
+| `bluetoothctl` disconnect and connect | 100 % ("A2DP sink: volume 100%") | 127 |
+
+The user: the volume is normal, and the slider steps sound even.
+
+Image `out/halium14/boot-ut.img` SHA256 `7b06d62750bbe2e1266f9b0b9b47de104abae898e85136396cee929803336dca` (copy `boot-ut-7b06d627.img`), kernel `#20`.
+- It is `f67b7e3f…` (the slot fix, `docs/roadmap-release.md` item 18) plus `bt-volume.py`, `stone-bt-volume.service` and its `pulseaudio.service.wants` link.
+- `bt-volume.py` differs from the tested copy only in one comment line, the item number.
+- Kernel identical; the recovery's files are identical.
+- Not yet written. After flashing, check that `stone-bt-volume` is active (`systemctl --user status stone-bt-volume`), and that the earbuds' sink is at 100 % after they connect.
 
 Also seen: ofono now logs every binder radio message as a hex dump (`ofonod-wrapper`, `imsradio0`), which buries everything else in its journal. It does not come from this port's configuration (no `-d`, nothing in `binder.conf`). It may have come with the 2026-11-12 upgrade of `ofono-binder-plugin`; not looked at yet.
 
