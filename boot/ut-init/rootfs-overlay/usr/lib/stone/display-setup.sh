@@ -23,6 +23,12 @@
 #    stock page with a Loader for /usr/share/stone/settings/RefreshRate.qml is
 #    bind-mounted over it, only when the stock page is the exact version the
 #    copy was made from (otherwise the page is left alone and logged).
+# 5. Lomiri's QtMir.Application plugin (qml-module-qtmir0.1): a build with
+#    tools/qtmir's two patches is bind-mounted over the packaged one, only when
+#    that is the exact build the patches were made for. Without them Lomiri
+#    deletes and rebinds textures Mir owns; with Wine's windows the screen
+#    flashes to the wallpaper and Lomiri crashes (docs/roadmap-release.md,
+#    item 20). Lomiri starts after lightdm, so after this.
 LIB=/usr/lib/aarch64-linux-gnu/mir1/server-platform/graphics-android2.so.16
 STOCK_SHA=146cf674cde6fe8590f8150b0f7120a17083e7ef32724be38f7752b30dbdb18b
 PATCHED_SHA=bc58bdfd7c258787d2291f489d08dfa7fa973356283147cdabcbf6c70e07347d
@@ -33,6 +39,10 @@ RATE_FILE=/etc/stone/refresh-rate
 PAGE=/usr/share/lomiri-system-settings/qml-plugins/brightness/PageComponent.qml
 PAGE_STOCK_SHA=c7bd6ca81f0743aea02538ff33ba9b2ec6b25db5cc96d5b565b3485312404c42
 PAGE_COPY=/usr/share/stone/settings/brightness-PageComponent.qml
+QTMIR=/usr/lib/aarch64-linux-gnu/qt5/qml/QtMir.0.1/Application/libqtmirapplicationplugin.so
+QTMIR_STOCK_SHA=0bca91be435c6fb754ceeea0dfc59f5c12cc1878367261c76c7d803891074516
+QTMIR_COPY=/usr/lib/stone/qtmir/libqtmirapplicationplugin.so
+QTMIR_COPY_SHA=9f37c44d4ea6f0fd0d2e4152d6a2b00d1db3d9f369a020f3114769f8ecd66fba
 
 log() { echo "stone-display-setup: $*"; }
 
@@ -100,15 +110,33 @@ settings_page() {
     mount --bind "$PAGE_COPY" "$PAGE" && log "settings: refresh rate section added to Brightness"
 }
 
+qtmir_plugin() {
+    if mountpoint -q "$QTMIR"; then
+        log "qtmir: patched plugin already in place"
+        return
+    fi
+    sum=$(sha256sum < "$QTMIR" | cut -d' ' -f1)
+    if [ "$sum" != "$QTMIR_STOCK_SHA" ]; then
+        log "qtmir: $QTMIR is not the build the patches were made for ($sum); left alone"
+        return
+    fi
+    if [ "$(sha256sum < "$QTMIR_COPY" | cut -d' ' -f1)" != "$QTMIR_COPY_SHA" ]; then
+        log "qtmir: $QTMIR_COPY has the wrong checksum; not used"
+        return
+    fi
+    mount --bind "$QTMIR_COPY" "$QTMIR" && log "qtmir: texture ownership fixes in place"
+}
+
 # dpkg replaces a file by renaming a new one over it, and a rename onto a
 # mount point fails (EBUSY): with these bind mounts in place, an upgrade of
-# mir1-platform-graphics-android2-16 or lomiri-system-settings would abort.
+# mir1-platform-graphics-android2-16, lomiri-system-settings or
+# qml-module-qtmir0.1 would abort.
 # /etc/apt/apt.conf.d/99stone-update-fixups calls "unmount" before dpkg runs
 # and "mounts" afterwards, which binds the copies again only when the newly
 # installed files are still the builds they were made from. The running
 # compositor and Settings keep what they loaded until they restart.
 unmount() {
-    for f in "$LIB" "$PAGE"; do
+    for f in "$LIB" "$PAGE" "$QTMIR"; do
         while mountpoint -q "$f"; do
             umount -l "$f" && log "unmounted the copy over $f"
         done
@@ -121,10 +149,12 @@ boot)
     gpu_governor
     refresh_rate
     settings_page
+    qtmir_plugin
     ;;
 mounts)
     patch_compositor
     settings_page
+    qtmir_plugin
     ;;
 unmount)
     unmount

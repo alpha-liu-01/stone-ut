@@ -25,6 +25,16 @@ tools/mkbootimg/mkbootimg.py, tools/mkbootimg/unpack_bootimg.py
 tools/biometryd/biometryd-0001-*.patch
     A change to UBports' biometryd. GPL-3.0 / LGPL-3.0, like biometryd.
 
+tools/qtmir/qtmir-*.patch
+    Changes to UBports' qtmir (the QtMir.Application plugin). LGPL-3.0,
+    like the files they change.
+
+boot/ut-init/rootfs-overlay/usr/lib/stone/qtmir/libqtmirapplicationplugin.so
+    Built by tools/qtmir/build.sh from UBports' qtmir
+    (https://gitlab.com/ubports/development/core/qtmir, commit
+    418ba72318961b9a6341c0ee9d81802ef0b61ca3) plus the patches above.
+    LGPL-3.0.
+
 tools/upstream/mir-android2-platform-0001-*.patch
     A change to UBports' mir-android2-platform (real_hwc2_wrapper.cpp).
     LGPL-3.0, like that file.

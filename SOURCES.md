@@ -70,6 +70,15 @@ Built by [tools/biometryd/build.sh](tools/biometryd/build.sh):
 - plus [tools/biometryd/biometryd-0001-dbus-fall-back-to-apparmor-label-by-pid.patch](tools/biometryd/);
 - in `ubuntu:24.04` with the UBports 24.04-2.x libraries.
 
+### Committed binaries: QtMir.Application plugin
+
+`boot/ut-init/rootfs-overlay/usr/lib/stone/qtmir/libqtmirapplicationplugin.so`, SHA256 `9f37c44d4ea6f0fd0d2e4152d6a2b00d1db3d9f369a020f3114769f8ecd66fba`, LGPL-3.0 ([licenses/LGPL-3.0.txt](licenses/LGPL-3.0.txt)). `display-setup.sh` bind-mounts it over the packaged plugin of `qml-module-qtmir0.1` 0.7.2+0~20260902145802.6+ubports24.04.2~1.gbp418ba7 (SHA256 `0bca91be…`) when that is installed.
+
+Built by [tools/qtmir/build.sh](tools/qtmir/build.sh):
+- from [qtmir](https://gitlab.com/ubports/development/core/qtmir) at commit `418ba72318961b9a6341c0ee9d81802ef0b61ca3` (the package's own);
+- plus [tools/qtmir/qtmir-0001-*.patch and qtmir-0002-*.patch](tools/qtmir/);
+- in `ubuntu:24.04` with the UBports 24.04-2.x libraries (GCC 13.3, Debian's build flags).
+
 ### Copied upstream data files in the overlay
 
 `boot/ut-init/rootfs-overlay/usr/share/stone/`:

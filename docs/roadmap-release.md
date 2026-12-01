@@ -56,6 +56,7 @@ Checked 2026-11-11 for this document:
 17. Unofficial distribution: publish the port without waiting for UBports' approval.
 18. Install on either slot: crDroid on slot `_a` hung on the boot logo.
 19. NTSync for Wine on this 5.4 kernel.
+20. Lomiri with Wine's windows: the screen flashes to the wallpaper, then Lomiri crashes (qtmir).
 
 ## 1. Recovery
 
@@ -1148,11 +1149,100 @@ Image `out/halium14/boot-ut.img` SHA256 `9434056d1415fc2548b544a4fda4911d6c16744
 - It is `7b06d627…` (`docs/roadmap-hardware-2.md` item 13, the Bluetooth music volume) plus `ntsync.ko`, `stone-ntsync.service` and its `multi-user.target.wants` link.
 - `ntsync.ko` is byte-identical to the tested module (SHA256 `b8da8586…`).
 - Kernel identical (`Image` `97d7776b…`); the recovery's files are identical.
-- Not yet written.
+- Not yet written. Superseded by `a9f372d3…` (item 20), which adds the qtmir fix.
 
 Next:
 - Flash the image and check that the module is loaded at boot: `systemctl status stone-ntsync`, `ls -l /dev/ntsync`.
 - Measure with UTDeck: `syncbench` (round trip and ping-pong), then a CPU-bound game against wineserver, as in UTDeck stage 6.4.
+
+## 20. Lomiri with Wine's windows (qtmir)
+
+Reported from UTDeck's stage 6 (its item S1, 2026-11-30), on stone and on the OnePlus Ace 5:
+- After about 20 minutes of a Wine game, the screen flashes to Lomiri's wallpaper whenever something moves.
+- The flashing then spreads to every window, the shell's icons draw corrupted, screenshots fail, and Lomiri dies.
+- The kernel log has GPU page faults on textures Lomiri "already freed", then a GPU hang. Lomiri's own log has `QOpenGLFramebufferObject: Framebuffer incomplete, missing attachment`.
+- Lomiri's heap grows by about 1.7 MB a minute while a Wine game runs, full of small objects of the Adreno GL driver.
+- Lomiri also died outright, without the flashing: SIGSEGV, or an abort after glibc's "The futex facility returned an unexpected error code". This boot had a SIGSEGV at 18:16 and an abort at 18:27 with the packaged qtmir.
+
+Versions: `qml-module-qtmir0.1` 0.7.2+0~20260902145802.6+ubports24.04.2~1.gbp418ba7 (qtmir commit `418ba723`), Mir 1.8.3, `mir1-platform-graphics-android2-16` at `72f96d2`.
+
+### What was found
+
+Two bugs in qtmir's `MirGlBufferTexture` (`src/modules/QtMir/Application/mirbuffersgtexture.cpp`), the wrapper Lomiri draws a client's buffer through. Both come from one fact: the texture of a `gl::Texture` buffer belongs to Mir, not to qtmir.
+
+**1. qtmir deleted textures Mir still uses.**
+- `MirGlBufferTexture` gets its texture id by binding the buffer and reading `GL_TEXTURE_BINDING_2D` back, so the id is the Mir buffer's own texture. `~MirGlBuffer` deleted it nevertheless.
+- The android platform's `mga::Buffer` makes one texture per buffer on its first bind and binds the same name ever after; the buffer lives on in the client's queue.
+- Its next bind is then of a deleted name: an empty texture (the window draws nothing, the wallpaper shows), or, once `glGenTextures()` has handed the name out again, one of the shell's own (an icon, a framebuffer's attachment). The next such destruction deletes that one in turn.
+- This matches the flashing, "Framebuffer incomplete", the corrupted icons and the GPU faults on freed textures.
+- Wrappers are destroyed when a subsurface appears or goes away and when a window closes. Wine's windows are a toplevel with an shm buffer plus a subsurface with android buffers, and Wine makes and drops several as a game starts.
+- Also found while reading the code: an android buffer is a `gl::TextureSource` too, so the shm wrapper would accept one and retarget its texture to the buffer's EGLImage on every frame drawn. The live tests never hit this (0 type switches).
+
+**2. qtmir rebound a texture Mir had just deleted.**
+- Found with an `LD_PRELOAD` tracker in Lomiri (`tools/phone-debug/gltrack/`). It wraps `glGenTextures`, `glDeleteTextures`, `glBindTexture`, `eglMakeCurrent` and the EGLImage calls, and logs counts and anomalies only.
+- Wayland clients' buffers reach Lomiri as `WaylandTexBuffer`s (`graphic_buffer_allocator.cpp`): one per commit, each with a texture made from the buffer's EGLImage. When the buffer is released, its texture is deleted on Mir's Wayland thread, in a context sharing Lomiri's texture names. With wiliwili that is about 80 textures made and deleted a second.
+- `updateTextureId()` saved the current binding, bound the new buffer to read its id, and bound the saved name again. That name is usually the previous frame's texture, which the Wayland thread had deleted 0.2-5 ms earlier.
+- GL still reports a name as bound after another context deletes it, and binding it again creates a new, empty texture under a name the other thread treats as free.
+- Measured: about 33 such binds a second, all from that one line (`mirbuffersgtexture.cpp:118`). That is the driver objects piling up in Lomiri's heap, none of which is ever deleted.
+- It also leaves the driver's texture table inconsistent between the two threads. With fix 1 alone, Lomiri crashed after 10.5 minutes and again after 1 minute, both times with SIGSEGV inside the Adreno driver's `glBindTexture`, called by `QSGPlainTexture::bind()` for one of Lomiri's own textures: the driver jumped through a NULL table. That is the same signature as the packaged qtmir's deaths.
+- Read from the cores on the phone with `tools/phone-debug/core-backtrace.py`, which prints code addresses as library offsets, never memory contents.
+
+Neither bug is stone's: the Ace 5 (Adreno 750) shows the same.
+
+### Fix: qtmir's Application plugin, rebuilt
+
+- `tools/qtmir/` builds `libqtmirapplicationplugin.so` (from `qml-module-qtmir0.1`) from qtmir at `418ba723` plus two patches, cross-built in Docker against UBports 24.04-2.x with Debian's flags (GCC 13.3, LTO).
+  - Unpatched, it matches the packaged plugin: same exported and imported symbols, same libraries needed.
+  - The patched one adds `libmir1platform.so.18` to the libraries needed. Lomiri has that library loaded already.
+- `qtmir-0001-application-dont-delete-textures-that-belong-to-mir-buffers.patch`:
+  - `MirGlBufferTexture` no longer deletes its texture.
+  - `MirGlBufferTexturesource`'s texture is its own; it frees it through Qt's `QOpenGLSharedResourceGuard`, in its share group: at once when a context of the group is current, else at the next `makeCurrent`. Its destructor also runs on the GUI thread (`~MirSurface`), where the texture used to leak with "MirGlBuffer::~MirGlBuffer: no context".
+  - `MirBufferSGTexture` picks the wrapper by the buffer's type and keeps one per type; the first ten switches are logged.
+  - The wrapper pointers are guarded by a mutex, because the frame dropper calls `setBuffer()` on the GUI thread while the render thread draws.
+- `qtmir-0002-application-dont-rebind-the-previous-texture.patch`:
+  - `updateTextureId()` leaves the buffer's texture bound.
+  - Qt binds a texture before each draw that needs one. It skips that only when the previous material's `textureId()` equals the new one's (`QSGOpaqueTextureMaterialShader::updateState()`), and then it is this texture that is bound.
+- The plugin is shipped in the overlay as `/usr/lib/stone/qtmir/libqtmirapplicationplugin.so` (SHA256 `9f37c44d…`).
+  - `display-setup.sh` (step 5, before lightdm) bind-mounts it over the packaged plugin, but only when the packaged plugin is the exact build `0bca91be…` and the copy is `9f37c44d…`.
+  - Like the other bind mounts, `99stone-update-fixups` removes it before dpkg runs and mounts it again afterwards, only if the packaged plugin is still that build. After a qtmir update, Lomiri runs the packaged plugin, and this fix has to be rebuilt.
+
+### Live tests (2026-11-30, wiliwili through UTDeck, plugin bind-mounted by hand)
+
+`tools/phone-debug/stone-qtmir-texture-test.sh` installs the plugin (root) and reports, as `status`:
+- Lomiri's warnings;
+- the GPU faults in the kernel log;
+- the count of the Adreno driver objects UTDeck found by their two vtable pointers (counts only).
+
+| Plugin | Driver objects | Dead-name binds | Result |
+|---|---|---|---|
+| packaged (UTDeck, earlier) | +1,035 a minute in one arena | not measured | flashing from minute 20, then death |
+| fix 1 | +2,556 the first minute, then about 42 a second | about 33 a second | SIGSEGV after 10.5 min, and after 1 min |
+| fixes 1 and 2 | flat: 95-97 for 26 minutes | 0 for 26 minutes | no flashing (watched on screen), no crash |
+
+With fix 1, the game's start no longer logged "no context", and no framebuffer or GPU fault appeared before the crashes.
+
+The run with both fixes (20:49-21:15, one Lomiri, the tracker loaded throughout):
+- no "no context", "Framebuffer incomplete" or buffer type switch in Lomiri's log;
+- no GPU page fault, premature free or GPU hang in the kernel log;
+- Lomiri's memory 315 MB at the start and 318 MB after 26 minutes (before: about 1.7 MB a minute);
+- Mir made and deleted a texture per Wine frame as before (5,444 in the first minute), and the render thread never bound a deleted one.
+
+Not changed, for upstream:
+- `mga::Buffer` (android platform) never deletes its texture, so each android buffer that is destroyed leaks one texture name. Lomiri cannot do it for the platform: a buffer handed to the compositor is a shared pointer whose release returns it to the client, so qtmir cannot tell when the buffer itself dies.
+- The tracker ran from an LD_PRELOAD drop-in (`~/.config/systemd/user/lomiri-full-greeter.service.d/stone-gltrack.conf`), for diagnostics only; it was deleted after the run.
+
+Image `out/halium14/boot-ut.img` SHA256 `a9f372d3a1fad0817f2b4d50098d152b27114f804e358f26e063ec77b120f442` (copy `boot-ut-a9f372d3.img`), kernel `#20`.
+- It is `9434056d…` (item 19, NTSync) plus `/usr/lib/stone/qtmir/libqtmirapplicationplugin.so` (`9f37c44d…`, the tested build), and the changed `display-setup.sh` and `99stone-update-fixups`.
+- Kernel identical (`Image` `97d7776b…`); the recovery's files are identical.
+- `tools/qtmir/build.sh` is reproducible: a clean rebuild gives `9f37c44d…` again.
+- Flashed 2026-11-30 (slot `_b`). After the boot:
+  - `stone-display-setup` logged "qtmir: texture ownership fixes in place", and Lomiri runs the patched plugin;
+  - `stone-ntsync` is active, `/dev/ntsync` exists (misc minor 98 this time; the minor is dynamic), and `stone-ntsync-test.py` passed 14 of 14 against the module loaded at boot;
+  - `stone-bt-volume` is active.
+
+Next:
+- Upstream: an issue and a merge request for qtmir with both patches (item 5), and an issue for the android platform's leaked `mga::Buffer` texture. Shown to the user first.
+- UTDeck: its S1 can point to this item. The Ace 5 runs the same qtmir, so the same plugin should fix it there.
 
 ## Sources
 
