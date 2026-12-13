@@ -58,7 +58,7 @@ Checked 2026-11-11 for this document:
 19. NTSync for Wine on this 5.4 kernel.
 20. Lomiri with Wine's windows: the screen flashes to the wallpaper, then Lomiri crashes (qtmir).
 21. Fixes from giuliac-ut that apply here: the live refresh-rate switch, apps at the panel's real rate, adbd's crashes, and smaller items.
-22. The final release, `ut24-4`.
+22. Release `ut24-4`, before a pause.
 
 ## 1. Recovery
 
@@ -1763,9 +1763,9 @@ Left from the "Test first" table, not done:
   - docs.ubports.com !724: a reviewer asked whether it contains AI output.
   - kernel-nothing-sm7325 !1: the same reviewer said UBports' coming AI policy will likely reject it.
 
-## 22. The final release, `ut24-4`
+## 22. Release `ut24-4`, before a pause
 
-After this release the test phone is used for other Linux distributions, which this repository does not cover. The port is no longer maintained or tested; upstreaming of the fixes it shares with giuliac-ut goes from giuliac-ut's repository (the user, 2026-12-13).
+For a few weeks after this release the test phone runs other Linux distributions (such as LuneOS and Droidian), which this repository does not cover; work on this port resumes after that. Upstreaming of the fixes it shares with giuliac-ut goes from giuliac-ut's repository (the user, 2026-12-13).
 
 **The image:** `boot-ut.img` = `out/halium14/boot-ut-b9d58a69.img`, SHA256 `b9d58a694f18c97a6da75ae8c70003b9a55d4845beefa4004e8177f1b3dc94ed`, kernel `#21`. It is the image flashed and tested in item 21.
 - A rebuild of the committed tree (`ecb8cf9`) gave `9c889618…`. It has the same kernel (`cb6a301d…`), the same header apart from the ramdisk's size, and every file of the ramdisk and of the recovery identical; only the archive's metadata (file times) differs.
@@ -1782,7 +1782,7 @@ After this release the test phone is used for other Linux distributions, which t
 - The script took a relative directory from inside the kernel tree (`git -C`), and its first run put the worktree there; it was removed. The script now makes the path absolute.
 
 **README:**
-- It says this is the final release and that the phone and repository part ways.
+- It says the port pauses for a few weeks after this release while the phone runs other distributions, and resumes after that.
 - The status is updated: the live refresh-rate switch and apps at the real rate; suspend with Wi-Fi kept; GNSS assistance; adb's recovery; Wine games.
 - Known issues:
   - adbd's crash on `adb push` is gone (fixed);
@@ -1792,7 +1792,7 @@ After this release the test phone is used for other Linux distributions, which t
 
 **Release notes:** `out/release-ut24-4/notes.md` (not in the repository), with `boot-ut.img` and `SHA256SUMS` next to it. To publish (the user, or on their word):
 ```
-gh release create ut24-4 out/release-ut24-4/boot-ut.img out/release-ut24-4/SHA256SUMS --title "Ubuntu Touch 24.04.2 20261213 update (final)" --notes-file out/release-ut24-4/notes.md
+gh release create ut24-4 out/release-ut24-4/boot-ut.img out/release-ut24-4/SHA256SUMS --title "Ubuntu Touch 24.04.2 20261213 update" --notes-file out/release-ut24-4/notes.md
 ```
 
 ## Sources

@@ -8,7 +8,7 @@ A port of [Ubuntu Touch](https://ubports.com) 24.04-2.x to the Xiaomi Redmi Note
 
 This is a community port and is not affiliated with UBports, Xiaomi or crDroid.
 
-**Final release.** `ut24-4` (December 2026) is the last release of this port. After it the test phone is used for other Linux distributions, which this repository does not cover. The port is not maintained or tested any more: the sources, the development log in `docs/` and the releases stay as they are, for anyone who wants to continue. Fixes that apply to other Ubuntu Touch devices are listed in [docs/fixes-for-other-ports.md](docs/fixes-for-other-ports.md).
+**On a pause after `ut24-4` (December 2026).** For a few weeks the test phone runs other Linux distributions (such as LuneOS and Droidian), which this repository does not cover. Work on this port resumes after that. Fixes that apply to other Ubuntu Touch devices are listed in [docs/fixes-for-other-ports.md](docs/fixes-for-other-ports.md).
 
 ## Status
 
