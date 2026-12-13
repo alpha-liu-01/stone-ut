@@ -1465,11 +1465,54 @@ Image `out/halium14/boot-ut.img` SHA256 `03a9f9c1addd1654313434420be07a1dbf92949
   - 6 directory pushes, 10 single-file pushes and a pull: 21 PAM sessions opened, 20 closed (the open one was the counting shell). The same adbd throughout; the pulled file identical.
   - `usbreset` on the computer: the same adbd, `BIND` 0.16 s after `DISABLE`, the gadget bound again, `ENABLE` 0.7 s after the reset. A fresh adb server on the computer listed the phone at once.
 
-Then remove item 2's workarounds that are no longer needed:
-- `usb-mtp-reconnect.py`'s replug at session start was for adb lost to the computer's reset at boot. The reconnect after an unlock is for MTP's storage list, which mtp-server adds only after the unlock, and it stays.
-- The memory note about pushing single files.
+### Item 4 and item 2's session-start replug (2026-12-12)
 
-Both are to be checked before anything is removed. The memory note "push single files only" also goes once the image is in.
+**Changes:**
+- **`etc/environment`** (new in the overlay; no package owns the file): the stock `PATH` line plus `GLIBC_TUNABLES="glibc.rtld.optional_static_tls=4096"`. pam_env reads it for every PAM session, so `adb shell 'command'` and ssh with a command can run libhybris programs. Login shells and systemd's managers already had the value from lxc-android-config.
+- **`mms-route.py`:** giuliac-ut's three additions:
+  - a new check on NetworkManager's `StateChanged`;
+  - a check every 15 s that puts back routes NetworkManager removed;
+  - the hosts file's temporary name is a dotfile, which dnsmasq skips.
+- **`lomiri-telephony-service-handler.service.d/zz-stone-recover.conf`:** when the call handler ends with anything but success, Mission Control is restarted. Otherwise later calls have only the ringback tone until a reboot (seen on giuliac-ut).
+- **`--elevated-privileges=LSM`** for `lxc-attach` in `logd-watchdog.py` and `bt-address.sh`. LXC 5.0.3 asks the container for a seccomp profile it does not have, under the old key, and logs "Unsupported config key lxc.seccomp"; the flag skips that.
+- **`usb-mtp-reconnect.py`:** no replug at session start.
+  - That replug was for adb, which the computer's reset at boot used to end for good; the rebuilt adbd now re-arms by itself (item 3).
+  - A computer already attached at session start now counts as having got the MTP device while locked. So the unlock's replug, which MTP's storage list needs, still comes.
+
+**Live test** (`tools/phone-debug/stone-small-fixes-test.sh`: bind mounts until a reboot, the user drop-ins as phablet):
+
+| Test | Before | After |
+| --- | --- | --- |
+| `adb shell 'test_egl_configs'` | "Failed to load hybris linker … cannot allocate memory in static TLS block" | runs (EGL 1.5); `GLIBC_TUNABLES` set in the adb shell |
+| The call handler killed (SIGKILL) | | Mission Control restarted (new pid), and it started a new handler itself; a call afterwards had audio (user) |
+| Mobile data on, Wi-Fi switched off and on (user) | (giuliac-ut: routes gone until the 10-minute refresh) | "routes missing, putting them back" at the next 15 s check, the 7 host routes back within a second; MMS works (user); no dnsmasq load failure |
+| `lxc-attach` to the container | 2 "lxc.seccomp" log lines per attach | none with the flag |
+| A boot with the cable in, then an unlock (with the session-start replug removed) | two replugs: at session start and at the unlock | one replug, at the unlock. adb stayed up through the boot: the computer's reset at 23.1 s was absorbed by the rebuilt adbd and the binder. The computer's MTP listed the phone's internal storage and SD card |
+
+The test drop-in for the MTP script (in phablet's `~/.config`) was removed after the test.
+
+Image `out/halium14/boot-ut.img` SHA256 `4820e12140e531e49e5d1b0079d3258856e2740152ae52adde2f9c7e2a4f6690` (copy `boot-ut-4820e121.img`), kernel `#20`. Not flashed yet.
+- It is `03a9f9c1…` (item 3) plus this section's changes:
+  - new: `etc/environment` and the handler drop-in;
+  - changed: `mms-route.py`, `logd-watchdog.py`, `bt-address.sh` and `usb-mtp-reconnect.py`.
+- The kernel and the recovery's contents are identical.
+- To check after the boot:
+  - `/etc/environment` (0644) has the line, and `adb shell 'test_egl_configs'` runs;
+  - the handler has the recovery drop-in;
+  - `stone-usb-mtp-reconnect` logs only the unlock's replug;
+  - the boot logs no "lxc.seccomp" line from `bt-address.sh`. Each attach logs it twice; the container's own start may still log it.
+- Flashed 2026-12-12 (slot `_b`). After the boot:
+  - `/etc/environment` is 0644 with the line. An `adb shell` command has `GLIBC_TUNABLES` set, and `test_egl_configs` runs (EGL 1.5).
+  - The handler's drop-ins are `zz-stone-recover.conf` and `zz-stone-ucm-ports.conf`. The MTP script has no drop-in left.
+  - `stone-usb-mtp-reconnect` logged "PC attached in mtp_adb at session start; reconnecting at the unlock", then one replug at the unlock (45.8 s).
+  - The computer's reset at 22.6 s: the binder bound the gadget again 0.26 s later, and adb stayed up.
+  - The computer's MTP listed the internal storage and the SD card.
+  - No "lxc.seccomp" line in the whole boot (2 per boot before).
+  - `stone-mms-route` set its routes and hosts on mobile data with the new script.
+  - `stone-display-setup` logged its seven steps.
+  - `stone-display`, `stone-usb-gadget-rebind`, `stone-mms-route`, `stone-logd-watchdog` and adbd are active. No failed units, no adbd crash, no GPU fault.
+
+Items 1 to 4 of this item's "Apply" list are done, and item 2's session-start replug is gone. Left: item 5 (qtmir and Mir builds with only the fixes UTDeck's Wine games need) and the "Test first" table. The memory note "push single files only" also goes once the image is in.
 
 ### Upstream state (read 2026-12-12)
 

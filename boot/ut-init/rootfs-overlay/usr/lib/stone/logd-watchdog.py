@@ -34,7 +34,10 @@ def probe():
 
 
 def restart():
-    r = subprocess.run(["lxc-attach", "-n", "android", "--",
+    # --elevated-privileges=LSM: the container has no seccomp profile, and without the flag
+    # LXC 5.0.3 asks it for one under the old key, which it logs as "Unsupported config key
+    # lxc.seccomp" (docs/roadmap-release.md, item 21; from giuliac-ut)
+    r = subprocess.run(["lxc-attach", "-n", "android", "--elevated-privileges=LSM", "--",
                         "/system/bin/setprop", "ctl.restart", "logd"],
                        capture_output=True, text=True, timeout=30)
     return r.returncode == 0, (r.stderr or r.stdout).strip()

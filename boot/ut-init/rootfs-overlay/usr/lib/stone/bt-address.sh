@@ -43,7 +43,8 @@ chmod 0644 "$FILE"
 # Right after the container starts its property service may not answer yet.
 i=0
 while [ -z "$(/usr/bin/getprop ro.vendor.bt.bdaddr_path)" ] && [ $i -lt 30 ]; do
-    lxc-attach -n android -- /system/bin/setprop ro.vendor.bt.bdaddr_path "$PROP_PATH" 2>/dev/null
+    # --elevated-privileges=LSM: no "Unsupported config key lxc.seccomp" line (item 21)
+    lxc-attach -n android --elevated-privileges=LSM -- /system/bin/setprop ro.vendor.bt.bdaddr_path "$PROP_PATH" 2>/dev/null
     [ -n "$(/usr/bin/getprop ro.vendor.bt.bdaddr_path)" ] && break
     sleep 1
     i=$((i + 1))

@@ -7,17 +7,19 @@
 # (libmtp, KDE's kmtpd, GNOME's gvfs) read the storage list once, when the
 # device appears: a PC that connected while the phone was locked shows "Could
 # not access device ... make sure it is unlocked" even after the unlock.
-# Android avoids this by re-enumerating USB on unlock. At boot it is worse:
-# usb-moded enters mtp_adb about 15 s before mtp-server even starts, the PC's
-# libmtp times out and resets the device, and that reset also ends adbd's USB
-# session for good.
+# Android avoids this by re-enumerating USB on unlock. At boot usb-moded
+# enters mtp_adb about 15 s before mtp-server even starts, and the PC's libmtp
+# times out and resets the device.
 #
 # So, like a replug in software (usb-moded to charging_only and back: it
 # restarts adbd, UBports' watcher restarts mtp-server, the PC sees a new
-# device):
-# - once when this session starts, if a PC is attached in an MTP mode (the
-#   boot case: the PC met no mtp-server);
-# - on an unlock, if a PC got the MTP device while the phone was locked.
+# device), on an unlock, if a PC got the MTP device while the phone was locked.
+# A PC already attached when this session starts counts as such (the boot
+# case). Until item 21 this also replugged once at session start, because the
+# PC's reset at boot ended adbd's USB session for good; the rebuilt adbd
+# (tools/adbd, patch 0002) opens its endpoints again by itself, and
+# usb-gadget-rebind.py binds the gadget again, so that replug only cost adb a
+# drop.
 import time
 
 from gi.repository import Gio, GLib
@@ -136,11 +138,9 @@ usb_moded.connect("g-signal", on_usb_signal)
 greeter.connect("g-properties-changed", on_greeter_props)
 
 if state["mode"] in MTP_MODES and pc_attached():
-    # Give UBports' watcher time to start mtp-server, which also starts now.
-    def at_start():
-        reconnect("session start with a PC attached")
-        state["stale"] = locked()
-        return False
-    GLib.timeout_add(3000, at_start)
+    # The PC got the MTP device before this session (so while locked): reconnect at the unlock.
+    state["stale"] = locked()
+    log("PC attached in %s at session start; reconnecting at the unlock" % state["mode"]
+        if state["stale"] else "PC attached in %s at session start, already unlocked" % state["mode"])
 
 GLib.MainLoop().run()

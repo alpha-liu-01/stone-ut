@@ -1,0 +1,5 @@
+PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin"
+# Static TLS for libhybris, as systemd's managers and login shells get it from lxc-android-config,
+# for the PAM sessions that read this file and nothing else: adb shell 'command', ssh with a
+# command (docs/roadmap-release.md, item 21; from giuliac-ut)
+GLIBC_TUNABLES="glibc.rtld.optional_static_tls=4096"

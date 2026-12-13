@@ -17,7 +17,12 @@ service:
   4. writes "address name" lines to /run/stone-mms/mms-hosts, which dnsmasq
      reads through hostsdir= (etc/NetworkManager/dnsmasq.d/20-stone-mms.conf).
 It re-checks on every ofono context change and every 10 minutes, and removes
-its routes when a context goes away.
+its routes when a context goes away. NetworkManager removes these routes when
+it reconfigures the cellular interface (switching Wi-Fi off and on did it on
+giuliac-ut, the same maintainer's OnePlus Ace 5 port), which is no ofono
+change, so it also re-checks on NetworkManager's state changes, and every 15 s
+looks whether its routes are still there (ip only, no DNS) and puts them back
+(docs/roadmap-release.md, item 21; from giuliac-ut's copy of this script).
 
 IPv4 only (the Fizz internet PDN is IPv4-only).
 """
@@ -214,7 +219,9 @@ def write_hosts(hosts):
     if text == written_hosts:
         return
     os.makedirs(HOSTS_DIR, mode=0o755, exist_ok=True)
-    tmp = HOSTS_FILE + ".tmp"
+    # a dotfile: dnsmasq watches HOSTS_DIR and skips dotfiles; a visible temporary file is read
+    # by it after the rename below ("failed to load names from .../mms-hosts.tmp")
+    tmp = os.path.join(HOSTS_DIR, ".mms-hosts.tmp")
     with open(tmp, "w") as f:
         f.write(text)
     os.chmod(tmp, 0o644)
@@ -247,6 +254,18 @@ def periodic():
     return True
 
 
+ROUTE_CHECK_S = 15
+
+
+def check_routes():
+    """Cheap check: are the routes still there? (NetworkManager can drop them.)"""
+    if pending is None and any(not route_present(dst, gw, iface)
+                               for dst, (gw, iface) in installed_routes.items()):
+        log("routes missing, putting them back")
+        schedule()
+    return True
+
+
 def stop():
     apply_routes({})
     write_hosts({})
@@ -265,10 +284,14 @@ if __name__ == "__main__":
         bus.add_signal_receiver(schedule, signal_name=member, dbus_interface=iface)
     bus.add_signal_receiver(schedule, signal_name="NameOwnerChanged",
                             dbus_interface="org.freedesktop.DBus", arg0=OFONO)
+    # NetworkManager reconfiguring a device (Wi-Fi on or off) can remove the routes
+    for iface in ("org.freedesktop.NetworkManager", "org.freedesktop.NetworkManager.Device"):
+        bus.add_signal_receiver(schedule, signal_name="StateChanged", dbus_interface=iface)
     loop = GLib.MainLoop()
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 15, stop)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 2, stop)
     GLib.timeout_add_seconds(REFRESH_S, periodic)
+    GLib.timeout_add_seconds(ROUTE_CHECK_S, check_routes)
     resync()
     loop.run()
     sys.exit(0)
