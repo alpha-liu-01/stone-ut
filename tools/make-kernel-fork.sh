@@ -31,6 +31,9 @@ FRAG=kernel/config/halium-sunstone.fragment
 
 [ -d "$KSRC/.git" ] || { echo "no kernel checkout; run sh tools/fetch-inputs.sh kernel" >&2; exit 1; }
 [ ! -e "$DIR" ] || { echo "$DIR exists" >&2; exit 1; }
+# git -C "$KSRC" would take a relative DIR from inside the kernel tree, and an untracked
+# directory there makes build.sh refuse the tree.
+DIR=$(realpath -m "$DIR")
 git -C "$KSRC" cat-file -e "$BASE^{commit}"
 
 # The patches' author is also the committer.
@@ -55,8 +58,9 @@ arm64: configs: add the Halium fragment for Ubuntu Touch on stone
 Merged on top of moonstone_defconfig (the stone tree's defconfig) to run
 Ubuntu Touch with Halium: SysV IPC and the IPC, PID and user namespaces
 for the LXC Android container, VT, devtmpfs (mounted), fhandle, AppArmor
-with the SELinux boot parameter, RNDIS and MTP USB functions, and
-hci_vhci for bluebinder.
+with the SELinux boot parameter, RNDIS and MTP USB functions,
+hci_vhci for bluebinder, and opportunistic sleep (PM_AUTOSLEEP), through
+which repowerd suspends the phone.
 
   make O=out ARCH=arm64 LLVM=1 moonstone_defconfig
   scripts/kconfig/merge_config.sh -O out out/.config \

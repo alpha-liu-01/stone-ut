@@ -58,6 +58,7 @@ Checked 2026-11-11 for this document:
 19. NTSync for Wine on this 5.4 kernel.
 20. Lomiri with Wine's windows: the screen flashes to the wallpaper, then Lomiri crashes (qtmir).
 21. Fixes from giuliac-ut that apply here: the live refresh-rate switch, apps at the panel's real rate, adbd's crashes, and smaller items.
+22. The final release, `ut24-4`.
 
 ## 1. Recovery
 
@@ -1748,7 +1749,9 @@ So neither suspect wakes the phone. The keyboard's link is nearly silent, and th
 - Not traced further. Android uses the same HAL and kernel driver, so it may pay the same.
 - Still to test: Bluetooth on with nothing connected, unplugged, to tell "Bluetooth on" from "the keyboard connected".
 
-Left from the "Test first" table:
+**Skipped (the user, 2026-12-13):** the remaining tests below. Each takes long runs for little gain on a phone whose standby drain is fine. **Item 21 is closed** with image `b9d58a69…` on the phone.
+
+Left from the "Test first" table, not done:
 - **Game controllers' raw HID rule:** with a pad.
 - **Optional:** the charger chips' and `NETLINK` wake-ups with Bluetooth off.
 
@@ -1759,6 +1762,38 @@ Left from the "Test first" table:
   - lxc-android-config !217: the maintainers suggest dropping the logrotate file instead.
   - docs.ubports.com !724: a reviewer asked whether it contains AI output.
   - kernel-nothing-sm7325 !1: the same reviewer said UBports' coming AI policy will likely reject it.
+
+## 22. The final release, `ut24-4`
+
+After this release the test phone is used for other Linux distributions, which this repository does not cover. The port is no longer maintained or tested; upstreaming of the fixes it shares with giuliac-ut goes from giuliac-ut's repository (the user, 2026-12-13).
+
+**The image:** `boot-ut.img` = `out/halium14/boot-ut-b9d58a69.img`, SHA256 `b9d58a694f18c97a6da75ae8c70003b9a55d4845beefa4004e8177f1b3dc94ed`, kernel `#21`. It is the image flashed and tested in item 21.
+- A rebuild of the committed tree (`ecb8cf9`) gave `9c889618…`. It has the same kernel (`cb6a301d…`), the same header apart from the ramdisk's size, and every file of the ramdisk and of the recovery identical; only the archive's metadata (file times) differs.
+- The release ships the tested file, as earlier releases did.
+- The userdata image is unchanged since `ut24-1`: everything since then is in the boot image's overlay.
+
+**The kernel fork:**
+- `tools/make-kernel-fork.sh` regenerated the branch `stone-ut`, tag `boot-b9d58a69` = `54f7dc3353b44995bd8c3e7dc0670c2608c1d288`, in the worktree `out/kernel-fork`. It is crDroid's commit, patches `0001`–`0015`, and the fragment commit.
+- It differs from the published `boot-ca678721` (`e0144c10`, the fork's `stone-ut` tip) only by the five autosleep lines in the fragment. The fragment commit's message names opportunistic sleep now.
+- To publish (the user):
+  ```
+  git -C out/kernel-fork push --force-with-lease=stone-ut:refs/tags/boot-ca678721 https://github.com/alpha-liu-01/android_kernel_xiaomi_sm6375.git stone-ut boot-b9d58a69
+  ```
+- The script took a relative directory from inside the kernel tree (`git -C`), and its first run put the worktree there; it was removed. The script now makes the path absolute.
+
+**README:**
+- It says this is the final release and that the phone and repository part ways.
+- The status is updated: the live refresh-rate switch and apps at the real rate; suspend with Wi-Fi kept; GNSS assistance; adb's recovery; Wine games.
+- Known issues:
+  - adbd's crash on `adb push` is gone (fixed);
+  - the apt line is corrected: `apt full-upgrade` was tested in item 7;
+  - Bluetooth's cost to sleep is added.
+- The rebuild scripts in `tools/*/build.sh` and `docs/fixes-for-other-ports.md` are listed.
+
+**Release notes:** `out/release-ut24-4/notes.md` (not in the repository), with `boot-ut.img` and `SHA256SUMS` next to it. To publish (the user, or on their word):
+```
+gh release create ut24-4 out/release-ut24-4/boot-ut.img out/release-ut24-4/SHA256SUMS --title "Ubuntu Touch 24.04.2 20261213 update (final)" --notes-file out/release-ut24-4/notes.md
+```
 
 ## Sources
 
