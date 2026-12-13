@@ -436,7 +436,7 @@ Candidates, from the hardware documents:
 | First refresh-rate command after continuous splash | community stone kernel: **[xiaomi-sm6375-devs/android_kernel_xiaomi_moonstone#4](https://github.com/xiaomi-sm6375-devs/android_kernel_xiaomi_moonstone/issues/4)**, opened 2026-11-12 (issue with the one-line fix; the same code is in crDroid 16.0) | `kernel/patches/0008` |
 | APN MVNO `gid` matching | ofono-apndb-plugin: **[#2](https://gitlab.com/ubports/development/core/ofono-apndb-plugin/-/work_items/2)**, opened 2026-11-12. The fix needs ofono-sailfish too; issue only, no offer to implement (the user's choice) | `tools/apndb-prefer-mvno.py`; stays downstream |
 | Codec-gain in-call volume without ACDB | design note in **[docs.ubports.com !724](https://gitlab.com/ubports/docs/docs.ubports.com/-/merge_requests/724)** (Sound page) | `call_volume.py` |
-| `touch-syslog` logrotate config without `missingok` (no rsyslog on 24.04, `logrotate.service` fails) | lxc-android-config: **[!217](https://gitlab.com/ubports/development/core/hybris-support/lxc-android-config/-/merge_requests/217)**, opened 2026-11-12 | not worked around |
+| `touch-syslog` logrotate config fails without rsyslog (none on 24.04, `logrotate.service` fails every day) | lxc-android-config: **[!217](https://gitlab.com/ubports/development/core/hybris-support/lxc-android-config/-/merge_requests/217)**, opened 2026-11-12 with `missingok`. The maintainers suggested dropping the file (2026-12-04). Updated 2026-12-12 to "Drop it": the file is removed, `rm_conffile … 1.2~`, and postinst removes its 2014 diversion of rsyslog's own logrotate file instead of adding it (commit `67e8b96`, built and the diversion removal tested in a container). The force-push replaced the maintainers' rebase `b99b90f` of the old commit, which had the same content | not worked around |
 
 Planned steps: open merge requests in that order, starting with the smallest and most general. Track their state in this table.
 
@@ -1512,7 +1512,74 @@ Image `out/halium14/boot-ut.img` SHA256 `4820e12140e531e49e5d1b0079d3258856e2740
   - `stone-display-setup` logged its seven steps.
   - `stone-display`, `stone-usb-gadget-rebind`, `stone-mms-route`, `stone-logd-watchdog` and adbd are active. No failed units, no adbd crash, no GPU fault.
 
-Items 1 to 4 of this item's "Apply" list are done, and item 2's session-start replug is gone. Left: item 5 (qtmir and Mir builds with only the fixes UTDeck's Wine games need) and the "Test first" table. The memory note "push single files only" also goes once the image is in.
+Items 1 to 4 of this item's "Apply" list are done, and item 2's session-start replug is gone. Left: item 5 (qtmir and Mir builds with only the fixes UTDeck's Wine games need) and the "Test first" table.
+
+### Item 5: Mir's and qtmir's server libraries (2026-12-12)
+
+Stone's stock files are the builds giuliac-ut's patches were made for:
+- `libmir1server.so.53` `86fec110…` (`libmir1server53` `1.8.3-0ubports1+0~20260922183534.3…gbp5e637d`);
+- `libqt5mir1server.so.1` `0091f7de…` (`libqt5mir1server1` `0.7.2+0~20260902145802.6…gbp418ba7`).
+
+giuliac-ut's prebuilt pair also carries its X11-on-the-GPU work and needs its Xwayland, so this port builds its own, with only these patches.
+
+**qtmir** (`tools/qtmir/build.sh`, which now also builds `libqt5mir1server.so.1`):
+- `qtmir-0003`, giuliac-ut's 0003, unchanged: Lomiri no longer aborts (`ASSERT: "extraInfo->previousState != Mir::MinimizedState"`) when a window that minimized itself is activated.
+- `qtmir-0004`, giuliac-ut's 0005: the shell's first state for a new window no longer undoes a fullscreen its client set itself.
+  - Rebased without giuliac-ut's 0004 (Lomiri's orientation passed to Mir for a landscape X screen). Its added `StartState` block now sits before `canRestoreTo()` instead of after 0004's `turnedForShell()`.
+  - The patch's added and removed lines are the same as giuliac-ut's; a note in the commit message says so.
+- Unpatched, the server library has the packaged one's 1182 exported symbols, needed libraries and soname. Patched: `c47cb42e…`, with the same 1182.
+- The QML plugin built from the same tree is still `9f37c44d…` (item 20).
+
+**Mir** (`tools/mir1/build.sh`, giuliac-ut's: upstream's v1.8.3 tarball with UBports' `packaging/mir1` at `5e637dbb`):
+- `mir1-0001` (giuliac-ut's 0001): no log line on every subsurface frame. This port's journal held 569,224 of them from earlier Wine games.
+- `mir1-0002` (giuliac-ut's 0004): the state an X11 client asks for while its window is mapped is kept.
+  - Rebased without giuliac-ut's 0002 and 0003 (opaque regions; a landscape X screen and its rule making screen-sized X11 windows fullscreen).
+  - `map()` reads a `_NET_WM_STATE` set before mapping.
+  - The surface is never created fullscreen (giuliac-ut's "Found 1": its GPU then read a freed buffer).
+  - Once the surface exists, the client's latest state is applied, not the copy taken before the X replies.
+  - The two hunks that used the rule's `make_fullscreen` and `covering_fullscreen` were written again without them.
+- `mir1-0003` (giuliac-ut's 0006, unchanged): a screen capture session's GL context is released after each capture.
+- Patched: `1a34d945…`, the same from two builds, with the packaged library's 481 exported symbols, needed libraries and soname.
+
+**In the overlay:** `usr/lib/stone/mir1/libmir1server.so.53` and `usr/lib/stone/qtmir/libqt5mir1server.so.1`.
+- `display-setup.sh` bind-mounts each over the stock build.
+- The system compositor and Lomiri both load `libmir1server`; both start after `stone-display-setup` (`Before=lightdm`).
+- `update-fixups.py`, `tested-versions.txt` and the apt hook cover them, as do `SOURCES.md` and `NOTICE`.
+
+**Live test** (`tools/phone-debug/stone-mir-server-test.sh`: bind mounts and a lightdm restart; giuliac-ut's `screencast-leak-test.sh`, `x11-screen-probe.py` and `x11-iconify-test.py`, copied to `tools/phone-debug/`):
+
+| Test | Packaged libraries | Rebuilt |
+| --- | --- | --- |
+| An X11 window whose `_NET_WM_STATE` says fullscreen before it is mapped (SDL2's way) | fullscreen cleared within 0.2 s, the window under the top bar at 1080x2305, 2 of 2 | fullscreen at 1080x2400, 3 of 3 |
+| A screen-sized window asking for fullscreen right after mapping (Desk Job's way); and one asking after 500 ms | fullscreen 6 of 6: the probe does not hit the race here (on giuliac-ut it showed only with the real game) | fullscreen 3 of 3; 2 of 2 |
+| Screen capture: 5 small and 5 full-size sessions, then 15 full-size (system compositor's kgsl counters) | 10 sessions: `gpu.kernel` 3.1 → 10.9 MB; `egl_image` flat, already fixed by item 1's Mir module | 10 sessions: 3.1 → 13.3 MB, then **the same to the byte over 15 more full-size sessions**. giuliac-ut's result too: at most two sessions' worth held, never more. A capture had the screen in it (97 % non-zero bytes), not black |
+| A window minimizing itself at every focus loss, brought back from the app switcher three times (user) | (giuliac-ut: Lomiri aborted at the second return) | Lomiri the same process throughout, no assert |
+| A Wine game through UTDeck, 44 s and then 85 s (user) | (about 3600 lines a minute) | 0 per-frame lines. Three `wl_subsurface.place_above` warnings at each game start, another `TODO` of Mir's, not per frame |
+| Kernel log | | no GPU page fault |
+
+- The baseline run shows no leak beyond the EGLImages that was proven on this phone: 10 sessions are not enough to tell a plateau from a slope.
+- The rebuilt Mir holds a plateau over 25 sessions and frees the rest as giuliac-ut measured. That is what the patch is for.
+
+Image `out/halium14/boot-ut.img` SHA256 `976e0fdbf5c23c44fbd3fae71cdd0c2599fcd7d472df48584e32290ea17a75fa` (copy `boot-ut-976e0fdb.img`), kernel `#20`. Not flashed yet.
+- It is `4820e121…` plus item 5:
+  - new: `usr/lib/stone/mir1/libmir1server.so.53` (`1a34d945…`) and `usr/lib/stone/qtmir/libqt5mir1server.so.1` (`c47cb42e…`);
+  - changed: `display-setup.sh`, `update-fixups.py`, `tested-versions.txt` and the apt hook.
+- The kernel and the recovery's contents are identical.
+- The image is 68,702,208 bytes; it was 67,084,288, and `boot_b` holds 134,217,728.
+- To check after the boot:
+  - `stone-display-setup` logs the two new lines, mir1 and "qtmir server";
+  - the system compositor and Lomiri map the rebuilt `libmir1server` and Lomiri the rebuilt `libqt5mir1server`;
+  - the pre-map fullscreen probe stays fullscreen;
+  - a capture works.
+- Flashed 2026-12-12 (slot `_b`). After the boot:
+  - `stone-display-setup` logged all nine steps, with "mir1: no log line per subsurface frame, X11 window state kept, capture memory freed" and "qtmir server: minimize abort and first-state fullscreen fixes in place".
+  - Lomiri maps both libraries from the copies: the inodes in its maps are those of `/usr/lib/stone/mir1/libmir1server.so.53` and `/usr/lib/stone/qtmir/libqt5mir1server.so.1`.
+  - The pre-map fullscreen probe: fullscreen at 1080x2400, 2 of 2.
+  - A capture has the screen in it (97 % non-zero bytes).
+  - No adbd crash, no GPU fault.
+  - The one failed unit is `logrotate.service` ("stat of /var/log/syslog failed", "… auth.log failed"). That is lxc-android-config's logrotate file (item 5, !217) at its daily run, not this change.
+
+Items 1 to 5 of this item's "Apply" list are done. Left: the "Test first" table. The memory note "push single files only" also goes once the image is in.
 
 ### Upstream state (read 2026-12-12)
 

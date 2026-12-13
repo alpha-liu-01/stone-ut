@@ -80,6 +80,13 @@ Built by [tools/adbd/build.sh](tools/adbd/build.sh):
 - plus [tools/adbd/adbd-0001 and 0002](tools/adbd/), from [giuliac-ut](https://github.com/alpha-liu-01/giuliac-ut) (offered to UBports as adbd !12 and !13);
 - in `ubuntu:24.04` with the UBports 24.04-2.x libraries, with Clang and Debian's flags as `debian/rules` does. Unpatched, it has the packaged binary's dynamic symbols, needed libraries and runpath.
 
+### Committed binaries: Mir's and qtmir's server libraries
+
+- `boot/ut-init/rootfs-overlay/usr/lib/stone/mir1/libmir1server.so.53`, SHA256 `1a34d94566502b27e2a5d8c46675ed8c1e8584e108a1e94e409f58f397c85a86`, over `libmir1server53` 1.8.3-0ubports1+0~20260922183534.3+ubports24.04.2~1.gbp5e637d (SHA256 `86fec110…`). Mir's server library is GPL-2.0 or GPL-3.0 ([licenses/GPL-2.0.txt](licenses/GPL-2.0.txt)). Built by [tools/mir1/build.sh](tools/mir1/build.sh) from [Mir](https://github.com/canonical/mir) v1.8.3 (the release tarball, SHA256 `47409843…`) with UBports' [packaging/mir1](https://gitlab.com/ubports/development/core/packaging/mir1) at `5e637dbb` (its `debian/patches`) and [tools/mir1/mir1-0001 to 0003](tools/mir1/), from giuliac-ut (0002 rebased).
+- `boot/ut-init/rootfs-overlay/usr/lib/stone/qtmir/libqt5mir1server.so.1`, SHA256 `c47cb42e7e3a6aadd17f48e9693a7416172751957d44d994c3aaa99e987174dd`, LGPL-3.0, over `libqt5mir1server1` 0.7.2+0~20260902145802.6+ubports24.04.2~1.gbp418ba7 (SHA256 `0091f7de…`). Built by [tools/qtmir/build.sh](tools/qtmir/build.sh), with the QtMir.Application plugin, from qtmir `418ba723` and [tools/qtmir/qtmir-0001 to 0004](tools/qtmir/) (0003 and 0004 from giuliac-ut, 0004 rebased).
+
+`display-setup.sh` bind-mounts each over the packaged library when that is installed. Both are built in `ubuntu:24.04` with the UBports 24.04-2.x libraries and Debian's flags; each has its packaged library's exported symbols, needed libraries and soname.
+
 ### Committed binaries: biometryd
 
 `boot/ut-init/rootfs-overlay/usr/lib/stone/biometryd/`:

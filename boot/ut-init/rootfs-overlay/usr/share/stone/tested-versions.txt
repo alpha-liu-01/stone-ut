@@ -8,7 +8,9 @@ bluez 5.85-4ubports1+0~20260518172433.7+ubports24.04.2~1.gbp60bb89
 libbiometry2 0.4.0+0~20260423213326.36+ubports24.04.2~1.gbp816029
 libgbinder 1.1.52-0ubports1~20260911100623.2~d4855b1+ubports24.04.2
 libhybris 0.1.0+git20260624+7079712-0ubports1+0~20261028125224.2+ubports24.04.2~1.gbp37a1b3
+libmir1server53 1.8.3-0ubports1+0~20260922183534.3+ubports24.04.2~1.gbp5e637d
 libofonobinderpluginext 1.1.33-0ubports1+0~20261107203335.5+ubports24.04.2~1.gbpa888f0
+libqt5mir1server1 0.7.2+0~20260902145802.6+ubports24.04.2~1.gbp418ba7
 libsensorfw-qt5-hidl 0.15.1+really0.15.1-0ubports1+0~20260511065435.4+ubports24.04.2~1.gbp5adfe6
 lineageos-apndb 23.2+20260416+f418ba7-1ubports1+0~20260429063154.8+ubports24.04.2~1.gbp7d1a09
 lomiri-system-settings 1.3.2+0~20260808143253.1+ubports24.04.2~1.gbp2f4654

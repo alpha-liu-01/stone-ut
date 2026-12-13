@@ -39,6 +39,15 @@
 #    endpoints again (item 21). Not a display file, but mounted here with the
 #    others, so the apt hook covers it too; adbd.service is ordered after this
 #    unit (adbd.service.d/zz-stone-adbd-copy.conf).
+# 8. Lomiri's and the system compositor's Mir (libmir1server.so.53) and qtmir's
+#    server library (libqt5mir1server.so.1): builds with tools/mir1's and
+#    tools/qtmir's patches 0003 and 0004 (from giuliac-ut) are bind-mounted
+#    over the packaged ones. Mir no longer logs a line on every subsurface
+#    frame (3600 a minute with a Wine game), keeps the state an X11 client
+#    asks for while its window is mapped, and frees a screen capture
+#    session's GPU memory; Lomiri no longer aborts when a window that
+#    minimized itself is activated, and the shell's first state for a new
+#    window no longer undoes a fullscreen its client set itself (item 21).
 # Every copy is mounted only when the packaged file is the exact build the
 # copy was made for; any other build (a package update) is left alone and
 # logged.
@@ -63,6 +72,14 @@ QPA6=/usr/lib/aarch64-linux-gnu/qt6/plugins/platforms/libqpa-ubuntumirclient.so
 QPA6_STOCK_SHA=433aff7edaffb80fba89bd67e9c0362d39c765a0c8cea3337b349e79423d17cf
 QPA6_COPY=/usr/lib/stone/qtubuntu/qt6/libqpa-ubuntumirclient.so
 QPA6_COPY_SHA=677ac93335c80df13bf919e31c34202136a4be3902bd9084e26ea79127572294
+MIR1=/usr/lib/aarch64-linux-gnu/libmir1server.so.53
+MIR1_STOCK_SHA=86fec11056878dfac0e04d69fc0b256d5e5148392cfa82f564fe53b056ffe863
+MIR1_COPY=/usr/lib/stone/mir1/libmir1server.so.53
+MIR1_COPY_SHA=1a34d94566502b27e2a5d8c46675ed8c1e8584e108a1e94e409f58f397c85a86
+QTMIRSERVER=/usr/lib/aarch64-linux-gnu/libqt5mir1server.so.1
+QTMIRSERVER_STOCK_SHA=0091f7ded4e3b8035bed7a3588cb54b0a1197d681ab6d59b69af3ec4aa041f46
+QTMIRSERVER_COPY=/usr/lib/stone/qtmir/libqt5mir1server.so.1
+QTMIRSERVER_COPY_SHA=c47cb42e7e3a6aadd17f48e9693a7416172751957d44d994c3aaa99e987174dd
 ADBD=/usr/bin/adbd
 ADBD_STOCK_SHA=794973fa9732ad1ec16d48f030907158857bcf6b79739d654e686848e84e8d4b
 ADBD_COPY=/usr/lib/stone/adbd/adbd
@@ -140,6 +157,13 @@ qt_platform_plugins() {
     bind_copy "qtubuntu (Qt 6)" "$QPA6" "$QPA6_STOCK_SHA" "$QPA6_COPY" "$QPA6_COPY_SHA" "apps get the panel's refresh rate"
 }
 
+mir_server_libraries() {
+    bind_copy mir1 "$MIR1" "$MIR1_STOCK_SHA" "$MIR1_COPY" "$MIR1_COPY_SHA" \
+        "no log line per subsurface frame, X11 window state kept, capture memory freed"
+    bind_copy "qtmir server" "$QTMIRSERVER" "$QTMIRSERVER_STOCK_SHA" "$QTMIRSERVER_COPY" "$QTMIRSERVER_COPY_SHA" \
+        "minimize abort and first-state fullscreen fixes in place"
+}
+
 adbd_binary() {
     bind_copy adbd "$ADBD" "$ADBD_STOCK_SHA" "$ADBD_COPY" "$ADBD_COPY_SHA" "push crash and disconnect fixes in place"
 }
@@ -147,13 +171,14 @@ adbd_binary() {
 # dpkg replaces a file by renaming a new one over it, and a rename onto a
 # mount point fails (EBUSY): with these bind mounts in place, an upgrade of
 # mir1-platform-graphics-android2-16, lomiri-system-settings,
-# qml-module-qtmir0.1, qtubuntu-android, qtubuntu-qt6 or adbd would abort.
+# qml-module-qtmir0.1, qtubuntu-android, qtubuntu-qt6, libmir1server53,
+# libqt5mir1server1 or adbd would abort.
 # /etc/apt/apt.conf.d/99stone-update-fixups calls "unmount" before dpkg runs
 # and "mounts" afterwards, which binds the copies again only when the newly
 # installed files are still the builds they were made from. Running programs
 # keep what they loaded until they restart.
 unmount() {
-    for f in "$LIB" "$PAGE" "$QTMIR" "$QPA5" "$QPA6" "$ADBD"; do
+    for f in "$LIB" "$PAGE" "$QTMIR" "$QPA5" "$QPA6" "$MIR1" "$QTMIRSERVER" "$ADBD"; do
         while mountpoint -q "$f"; do
             umount -l "$f" && log "unmounted the copy over $f"
         done
@@ -168,6 +193,7 @@ boot)
     settings_page
     qtmir_plugin
     qt_platform_plugins
+    mir_server_libraries
     adbd_binary
     ;;
 mounts)
@@ -175,6 +201,7 @@ mounts)
     settings_page
     qtmir_plugin
     qt_platform_plugins
+    mir_server_libraries
     adbd_binary
     ;;
 unmount)

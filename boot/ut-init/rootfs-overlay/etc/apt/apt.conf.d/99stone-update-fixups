@@ -1,7 +1,8 @@
 // stone (docs/roadmap-release.md item 7):
 // - before dpkg: remove display-setup's bind mounts, or dpkg cannot replace
 //   the Mir platform library, the Settings brightness page, Lomiri's QtMir
-//   plugin, the apps' Qt platform plugins or adbd (EBUSY);
+//   plugin, the apps' Qt platform plugins, Mir's and qtmir's server
+//   libraries or adbd (EBUSY);
 // - after dpkg: mount them again if the installed files are still the known
 //   builds, regenerate the patched telephony handler and the APN database
 //   from what is now installed, and report what an upgrade changed.

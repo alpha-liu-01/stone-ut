@@ -209,7 +209,11 @@ Two optional pieces apply the same idea to Qt 6 apps and web views:
   - `giuliac-ut:tools/qtmir/qtmir-0005-mirserver-dont-let-the-shells-first-state-undo-a-clients-own-fullscreen.patch`: Lomiri applied the app's saved state over the request.
   - Notes: `giuliac-ut:docs/stage3-display-performance.md`, "P14".
 - **Upstream:** not offered.
-- **Note on giuliac's prebuilt libraries:** giuliac's `libmir1server.so.53` and `libqt5mir1server.so.1` also carry its X11-on-the-GPU work (`mir1-0002`, 0003, 0005 and `qtmir-0004`), and they only work as a pair. To take only fixes 5, 8, 9 and 10, build with `mir1` 0001, 0004 and 0006 and `qtmir` 0003 and 0005.
+- **Note on giuliac's prebuilt libraries:** giuliac's `libmir1server.so.53` and `libqt5mir1server.so.1` also carry its X11-on-the-GPU work (`mir1-0002`, 0003, 0005 and `qtmir-0004`), and they only work as a pair. To take only fixes 5, 8, 9 and 10, use stone-ut's builds:
+- `stone-ut:tools/mir1/`: giuliac-ut's 0001 and 0006, plus 0004 rebased as `mir1-0002`;
+- `stone-ut:tools/qtmir/`: giuliac-ut's 0003, plus 0005 rebased as `qtmir-0004`.
+
+giuliac-ut's 0004 and 0005 do not apply without its X11 patches (`mir1` 0002 and 0003, `qtmir` 0004). Stone's rebased versions don't need them and are tested on stone (`stone-ut:docs/roadmap-release.md`, item 21, "Item 5"). With the packaged Mir, a window that set fullscreen before mapping (SDL2's way) came up under the top bar every time; with the fix it stays fullscreen.
 
 ## 10. Mir writes a log line on every frame of every Wine game
 

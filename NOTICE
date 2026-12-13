@@ -35,6 +35,28 @@ boot/ut-init/rootfs-overlay/usr/lib/stone/qtmir/libqtmirapplicationplugin.so
     418ba72318961b9a6341c0ee9d81802ef0b61ca3) plus the patches above.
     LGPL-3.0.
 
+tools/qtmir/qtmir-0003-*.patch, tools/qtmir/qtmir-0004-*.patch
+    Changes to UBports' qtmir (its server library), from giuliac-ut
+    (https://github.com/alpha-liu-01/giuliac-ut, the same author); 0004
+    rebased for this port. LGPL-3.0, like the files they change.
+
+boot/ut-init/rootfs-overlay/usr/lib/stone/qtmir/libqt5mir1server.so.1
+    Built by tools/qtmir/build.sh from UBports' qtmir (commit
+    418ba72318961b9a6341c0ee9d81802ef0b61ca3) plus tools/qtmir's patches.
+    LGPL-3.0.
+
+tools/mir1/mir1-*.patch
+    Changes to Mir 1.8.3 (Canonical's), from giuliac-ut (the same author);
+    0002 rebased for this port. GPL-2.0 or GPL-3.0, like the server files
+    they change.
+
+boot/ut-init/rootfs-overlay/usr/lib/stone/mir1/libmir1server.so.53
+    Built by tools/mir1/build.sh from Mir 1.8.3
+    (https://github.com/canonical/mir, tag v1.8.3) with UBports'
+    packaging/mir1 (https://gitlab.com/ubports/development/core/packaging/mir1,
+    commit 5e637dbb3b8c55e2040e75d4743a2e6172be4d68) and tools/mir1's
+    patches. GPL-2.0 or GPL-3.0 (Mir's server library).
+
 tools/upstream/mir-android2-platform-0001-*.patch
     A change to UBports' mir-android2-platform (real_hwc2_wrapper.cpp).
     LGPL-3.0, like that file.
