@@ -1720,9 +1720,35 @@ Test image `out/halium14/boot-ut-b9d58a69.img` (SHA256 `b9d58a694f18c97a6da75ae8
 
 **Daily checks while asleep (the user, 2026-12-13):** an incoming call with the screen off rang; an alarm set a few minutes ahead rang on time, unplugged with the screen off; music played on with the screen off, unplugged; charging works. **Kernel `#21` and image `b9d58a69…` are done.** The kernel fork's `stone-ut` branch has the fragment as a commit and still needs `CONFIG_PM_AUTOSLEEP=y` added (item 4).
 
+**The Bluetooth switch (2026-12-13)** (`tools/phone-debug/stone-bt-switch-capture.sh`: root, read-only, 100 s; the rfkill switches every 0.25 s, the HAL's pid, the kernel's Bluetooth lines, bluebinder's, BlueZ's and `stone-bt-autoconnect`'s journals, Android's Bluetooth log lines; addresses masked). The user switched Bluetooth off, on, off and on in the indicator, about 15 s apart, with nothing connected:
+- **Each "off" blocked both Bluetooth rfkill switches**, `bt_power` (`soc:bt_wcn3990`, the vendor's btpower driver) and `hci0`. `/dev/rfkill` is `root:android_input` 0660 and phablet is in `android_input`, so the indicator uses rfkill (giuliac-ut's case before its fix).
+- **The HAL (pid 2405) and bluebinder (pid 2664) stayed the same processes** throughout.
+- **After each "on", the adapter powered on and BlueZ paged the earbuds** at once (`stone-bt-autoconnect`; `br-connection-page-timeout`, the earbuds were not around). So the chip answered.
+- Android's log has no firmware load, subsystem restart or HAL error, only the HAL's in-band sleep handshakes (`IBS_WAKE_IND`, `SLEEP_IND`).
+- After each block, the HAL passed packets from the chip to bluebinder for a few seconds ("Writing packet from HAL to vhci device failed: No such device or address", up to 20). The packets went nowhere, since `hci0` was closed.
+- **Kernel patch 0010:** "rfkill: no links left after disconnect" at the first block. At the second, "some links left after disconnect": that was `stone-bt-autoconnect`'s page attempt still in progress ("br-connection-aborted-by-local").
+- **btpower's `set_block`** (`drivers/bluetooth/btpower.c`, `bluetooth_toggle_radio()`) calls the power setup whenever the state changes, and `bluetooth_power()` logs only with `pr_debug`. So by the code, a block probably powers the chip off as on giuliac-ut. Here the HAL and the chip came back working both times.
+
+So giuliac-ut's failure (no firmware after the unblock, then the HAL dying) did not happen in two rounds. Item 13's one HAL death while Bluetooth was off stays unexplained.
+
+**Decision:** no change for now. If it comes back, giuliac-ut's three pieces apply as they are: the rfkill udev rules, its patched indicator (falls back to BlueZ's `Powered`, a clean mgmt power off with the chip and HAL left up), and `bt-power-watch.py`.
+
+**What the Bluetooth chip sends while idle (2026-12-13)** (`tools/phone-debug/stone-btmon-idle.sh`: root, `btmon` on `hci0` for 60 s, counts only; the cable in, so no suspend, and every message the chip sent counted; the screen off; the LE keyboard connected and untouched; paired also: the earbuds and two game controllers, not connected):
+
+| | In the 60 s |
+| --- | --- |
+| ACL data | 4 packets in, all on handle 2 (the keyboard) |
+| HCI events | none |
+| LE advertising reports | 0; no scan enable commands: BlueZ ran no background scan |
+| Host commands | none |
+| Wakeup sources | `4a84000.qcom,qup_uart` 4, `hal_bluetooth_lock` 2 (the unplugged run: about 37 a minute) |
+
+So neither suspect wakes the phone. The keyboard's link is nearly silent, and there is no scan, so 5.4's unfiltered scan does not come into play here.
+- In the unplugged run with Bluetooth on, the UART's wake-ups (368) and the HAL's (228) were close to the number of suspend attempts (202 + 97). The extra wake-ups most likely come with each suspend cycle: the HAL's in-band sleep handshake with the chip over the UART (`IBS_WAKE_IND`/`SLEEP_IND` in its log). That also explains the extra failed attempts.
+- Not traced further. Android uses the same HAL and kernel driver, so it may pay the same.
+- Still to test: Bluetooth on with nothing connected, unplugged, to tell "Bluetooth on" from "the keyboard connected".
+
 Left from the "Test first" table:
-- **The Bluetooth switch cutting the chip's power** (item 13's open "HAL dies while Bluetooth is off"): dmesg and logcat around a switch off and on.
-- **What wakes the phone with the keyboard connected** (`btmon` for an idle minute): the link, or the unfiltered background scan for the other paired devices.
 - **Game controllers' raw HID rule:** with a pad.
 - **Optional:** the charger chips' and `NETLINK` wake-ups with Bluetooth off.
 
