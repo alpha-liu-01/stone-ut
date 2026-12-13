@@ -1,0 +1,14 @@
+[Unit]
+# Binds the USB gadget again when the kernel unbound it because adbd closed its endpoints (at a
+# disconnect, or when adbd exits), so adb, MTP and USB networking come back without a USB mode
+# change (usb-gadget-rebind.py; docs/roadmap-release.md, item 21)
+Description=Keep the USB gadget bound
+After=usb-moded.service
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/lib/stone/usb-gadget-rebind.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

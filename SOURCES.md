@@ -71,6 +71,15 @@ Both packages are 0.66~20260611093408.21~b4f0209+ubports24.04.2; `display-setup.
 - plus [tools/qtubuntu/qtubuntu-0001-*.patch](tools/qtubuntu/), from giuliac-ut;
 - in `ubuntu:24.04` with the UBports 24.04-2.x libraries. The same files as giuliac-ut's (the same SHA256).
 
+### Committed binaries: adbd
+
+`boot/ut-init/rootfs-overlay/usr/lib/stone/adbd/adbd`, SHA256 `c8233e360569ae898383023370f26f9ae92a033e7de75b4231858b567da45859`, Apache-2.0. `display-setup.sh` bind-mounts it over the packaged `/usr/bin/adbd` of `adbd` 1:14.0.0+r45-0ubports1+0~20260505122413.7+ubports24.04.2~1.gbp6391ff (SHA256 `794973fa…`) when that is installed.
+
+Built by [tools/adbd/build.sh](tools/adbd/build.sh):
+- from Android's [packages/modules/adb](https://android.googlesource.com/platform/packages/modules/adb) at `android-14.0.0_r45` (`b8016a72…`), with UBports' [packaging/adbd](https://gitlab.com/ubports/development/core/packaging/adbd) at `6391ffe9` (its `debian/patches`), the package's own source;
+- plus [tools/adbd/adbd-0001 and 0002](tools/adbd/), from [giuliac-ut](https://github.com/alpha-liu-01/giuliac-ut) (offered to UBports as adbd !12 and !13);
+- in `ubuntu:24.04` with the UBports 24.04-2.x libraries, with Clang and Debian's flags as `debian/rules` does. Unpatched, it has the packaged binary's dynamic symbols, needed libraries and runpath.
+
 ### Committed binaries: biometryd
 
 `boot/ut-init/rootfs-overlay/usr/lib/stone/biometryd/`:

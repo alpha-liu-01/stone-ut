@@ -33,6 +33,12 @@
 #    ones. Without it every app takes its screen for 60 Hz, so on the 120 Hz
 #    panel its animations run at twice their speed, and a refresh rate switch
 #    never reaches it (item 21).
+# 7. adbd: a build with tools/adbd's two patches is bind-mounted over the
+#    packaged one. Without them adbd segfaults after an adb push (and the USB
+#    gadget goes with it), and after a disconnect it never opens its USB
+#    endpoints again (item 21). Not a display file, but mounted here with the
+#    others, so the apt hook covers it too; adbd.service is ordered after this
+#    unit (adbd.service.d/zz-stone-adbd-copy.conf).
 # Every copy is mounted only when the packaged file is the exact build the
 # copy was made for; any other build (a package update) is left alone and
 # logged.
@@ -57,6 +63,10 @@ QPA6=/usr/lib/aarch64-linux-gnu/qt6/plugins/platforms/libqpa-ubuntumirclient.so
 QPA6_STOCK_SHA=433aff7edaffb80fba89bd67e9c0362d39c765a0c8cea3337b349e79423d17cf
 QPA6_COPY=/usr/lib/stone/qtubuntu/qt6/libqpa-ubuntumirclient.so
 QPA6_COPY_SHA=677ac93335c80df13bf919e31c34202136a4be3902bd9084e26ea79127572294
+ADBD=/usr/bin/adbd
+ADBD_STOCK_SHA=794973fa9732ad1ec16d48f030907158857bcf6b79739d654e686848e84e8d4b
+ADBD_COPY=/usr/lib/stone/adbd/adbd
+ADBD_COPY_SHA=c8233e360569ae898383023370f26f9ae92a033e7de75b4231858b567da45859
 
 log() { echo "stone-display-setup: $*"; }
 
@@ -130,16 +140,20 @@ qt_platform_plugins() {
     bind_copy "qtubuntu (Qt 6)" "$QPA6" "$QPA6_STOCK_SHA" "$QPA6_COPY" "$QPA6_COPY_SHA" "apps get the panel's refresh rate"
 }
 
+adbd_binary() {
+    bind_copy adbd "$ADBD" "$ADBD_STOCK_SHA" "$ADBD_COPY" "$ADBD_COPY_SHA" "push crash and disconnect fixes in place"
+}
+
 # dpkg replaces a file by renaming a new one over it, and a rename onto a
 # mount point fails (EBUSY): with these bind mounts in place, an upgrade of
 # mir1-platform-graphics-android2-16, lomiri-system-settings,
-# qml-module-qtmir0.1, qtubuntu-android or qtubuntu-qt6 would abort.
+# qml-module-qtmir0.1, qtubuntu-android, qtubuntu-qt6 or adbd would abort.
 # /etc/apt/apt.conf.d/99stone-update-fixups calls "unmount" before dpkg runs
 # and "mounts" afterwards, which binds the copies again only when the newly
 # installed files are still the builds they were made from. Running programs
 # keep what they loaded until they restart.
 unmount() {
-    for f in "$LIB" "$PAGE" "$QTMIR" "$QPA5" "$QPA6"; do
+    for f in "$LIB" "$PAGE" "$QTMIR" "$QPA5" "$QPA6" "$ADBD"; do
         while mountpoint -q "$f"; do
             umount -l "$f" && log "unmounted the copy over $f"
         done
@@ -154,12 +168,14 @@ boot)
     settings_page
     qtmir_plugin
     qt_platform_plugins
+    adbd_binary
     ;;
 mounts)
     compositor
     settings_page
     qtmir_plugin
     qt_platform_plugins
+    adbd_binary
     ;;
 unmount)
     unmount

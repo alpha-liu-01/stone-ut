@@ -166,7 +166,7 @@ def display_setup():
     if not os.path.exists(DISPLAY_SETUP):
         return results
     c = shell_constants(DISPLAY_SETUP, "STOCK_SHA", "PAGE_STOCK_SHA", "QTMIR_STOCK_SHA",
-                        "QPA5_STOCK_SHA", "QPA6_STOCK_SHA")
+                        "QPA5_STOCK_SHA", "QPA6_STOCK_SHA", "ADBD_STOCK_SHA")
     lib = "/usr/lib/aarch64-linux-gnu/mir1/server-platform/graphics-android2.so.16"
     page = "/usr/share/lomiri-system-settings/qml-plugins/brightness/PageComponent.qml"
     qtmir = "/usr/lib/aarch64-linux-gnu/qt5/qml/QtMir.0.1/Application/libqtmirapplicationplugin.so"
@@ -179,7 +179,8 @@ def display_setup():
                               ("Settings refresh-rate page", page, c.get("PAGE_STOCK_SHA")),
                               ("QtMir texture fixes", qtmir, c.get("QTMIR_STOCK_SHA")),
                               ("Qt 5 apps' refresh rate", qpa % "qt5", c.get("QPA5_STOCK_SHA")),
-                              ("Qt 6 apps' refresh rate", qpa % "qt6", c.get("QPA6_STOCK_SHA"))):
+                              ("Qt 6 apps' refresh rate", qpa % "qt6", c.get("QPA6_STOCK_SHA")),
+                              ("adbd push and disconnect fixes", "/usr/bin/adbd", c.get("ADBD_STOCK_SHA"))):
         mounted = run(["mountpoint", "-q", path])[0] == 0
         if mounted:
             results.append((True, f"{name}: active"))

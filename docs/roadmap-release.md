@@ -1406,6 +1406,71 @@ Image `out/halium14/boot-ut.img` SHA256 `84d0ef9c022147501b95175fc90ee22916ddb53
   - `stone-refresh-rate 60`, then `120`, as phablet: the panel, the system compositor and Lomiri each followed within 2 s; 120 is saved.
   - `stone-ntsync`, `stone-bt-volume` and Lomiri are active. No failed units, and no GPU fault in the kernel log.
 
+### Item 3: adbd (2026-12-12)
+
+**What this port had:** all three faults of giuliac-ut's `docs/stage4-hardware.md`, item 19.
+1. adbd segfaults a moment after a file sync: item 2's "adbd sometimes segfaults on `adb push`". The cause is a freed PAM handle used again in UBports' `0020-services-Run-file-sync-operations-in-a-fork-with-PAM.patch`.
+2. When adbd dies, the kernel unbinds the whole gadget (adb, MTP, USB networking), and only usb-moded binds it, at a mode change. This port recovered after 40 s–1 min only through a mode change usb-moded made itself.
+3. After a `DISABLE` that is not a cable change, adbd never opens its endpoint again: item 2's "adbd logs `FUNCTIONFS_DISABLE` … never re-arms" after the computer's reset. glibc's `pthread_kill()` returns 0 for a thread that has exited, so `StopWorker()` waits forever.
+
+**Built:** `tools/adbd/build.sh`, giuliac-ut's, with `adbd-0001` and `adbd-0002`.
+- The package's own source: Android's `packages/modules/adb` at `android-14.0.0_r45`, with UBports' `packaging/adbd` at `6391ffe9`.
+- Unpatched, it has the packaged `/usr/bin/adbd`'s 436 dynamic symbols, needed libraries and runpath (stock `794973fa…`, extracted from the root filesystem tarball).
+- Patched: `c8233e36…`, installed to `usr/lib/stone/adbd/adbd`. The code is the same as giuliac-ut's tested `6ecb71f9…`; only the 20-byte build ID differs, because that build image had newer glibc headers.
+- `display-setup.sh` bind-mounts it over the stock build, and `adbd.service.d/zz-stone-adbd-copy.conf` orders adbd after that unit.
+
+**The binder:** `usr/lib/stone/usb-gadget-rebind.py` (`stone-usb-gadget-rebind.service`, root).
+- It is the gadget-binding part of giuliac-ut's `usb-recheck.py`, with this phone's controller `4e00000.dwc3`.
+- On each `udc` event it binds the gadget again within 10 s, if it is unbound, usb-moded is settled in a mode with `ffs.adb`, and adbd's `ep1` exists.
+- It is needed because with 0002 adbd closes endpoint 0 at every disconnect, and the kernel then unbinds the gadget.
+
+**Live test** (`tools/phone-debug/stone-adbd-live-test.sh`: bind mount and a transient binder until a reboot; installed over SSH on Wi-Fi, since it restarts adbd):
+
+| Test | Packaged adbd | Rebuilt adbd with the binder |
+| --- | --- | --- |
+| 9 directory pushes (42 files, 24 MB) each followed by a shell, then 12 single-file pushes (3 pulls with the fix) | no crash this time (the crash does not come on demand, as on giuliac-ut); 33 PAM sessions opened, 11 closed: only the shells', none of the pushes' | no crash; 34 opened, 33 closed (the open one was the counting shell); the pulled file identical |
+| adbd restarted by `install` | | gadget unbound, bound again by the binder, adb back |
+| adbd killed with SIGSEGV | (item 2: back after 40 s–1 min) | gadget bound again 0.83 s after the kill, adb back by itself |
+| Cable out about 15 s, then in | (works already) | works: this port's usb-moded leaves the mode 0.1 s after the unplug, stops adbd and starts it again at the plug-in, so 0002 is not involved here |
+| The computer resets the device, cable in (`usbreset` on the PC, as KDE's MTP backend did in item 2) | `DISABLE`, "destroying transport UsbFfs", then nothing; adb gone until a replug 47 s later | the same adbd (same pid) reopened its endpoint 40 ms after `DISABLE`; `BIND`, `ENABLE` 0.7 s after the reset; gadget bound again by the binder; USB adb answered with no restart, replug or mode change |
+
+- **The computer's adb server after the reset:** a reset in place sends the computer no hotplug event, so its running adb server does not list the phone again by itself. A fresh adb server (another `ADB_SERVER_SOCKET`) found it at once. A replug or `adb kill-server` does the same for the running one.
+- **Found on the way:** writing `disconnect` to `/sys/class/udc/4e00000.dwc3/soft_connect` (giuliac-ut's stand-in for a computer going to sleep) **resets the phone**.
+  - The PMIC's power-off reason is "Triggered from PS_HOLD (MSM Controlled Shutdown)", and ramoops kept no record.
+  - Nothing in the port or in usb-moded's configfs backend writes `soft_connect`.
+  - The test script's `softreset` command does, so do not use it on this kernel. `usbreset` on the computer is the test instead.
+
+Image `out/halium14/boot-ut.img` SHA256 `03a9f9c1addd1654313434420be07a1dbf929497b9539f0c27a2602b369eed66` (copy `boot-ut-03a9f9c1.img`), kernel `#20`. Not flashed yet.
+- It is `84d0ef9c…` (items 1 and 2) plus item 3:
+  - `usr/lib/stone/adbd/adbd` (`c8233e36…`, 0755);
+  - `usb-gadget-rebind.py` with its unit and wants link;
+  - the adbd ordering drop-in;
+  - the changed `display-setup.sh`, `update-fixups.py`, `tested-versions.txt` and apt hook.
+- The kernel and the recovery's contents are identical.
+- To check after the boot:
+  - `stone-display-setup` logs "adbd: push crash and disconnect fixes in place";
+  - adbd runs `c8233e36…`;
+  - `stone-usb-gadget-rebind` is active;
+  - push sessions are closed;
+  - a `usbreset` on the computer brings adb back without a replug.
+- Flashed 2026-12-12 (slot `_b`). After the boot:
+  - `stone-display-setup` logged all seven steps, "adbd: push crash and disconnect fixes in place" last.
+  - adbd runs `c8233e36…` from `/usr/lib/stone/adbd`.
+  - `stone-usb-gadget-rebind` and `stone-display` are active. No failed units, no adbd crash, no GPU fault.
+  - **The boot itself showed item 2's case fixed.**
+    - 18.1 s: `ENABLE`.
+    - 23.1 s: `DISABLE`, the computer resetting the device at its first MTP probe.
+    - The same adbd opened its endpoint 0.17 s later, and the binder bound the gadget (23.35 s); `ENABLE` came 0.7 s after the reset.
+    - Before, adbd stayed dead from this point until `usb-mtp-reconnect.py`'s replug at session start.
+  - 6 directory pushes, 10 single-file pushes and a pull: 21 PAM sessions opened, 20 closed (the open one was the counting shell). The same adbd throughout; the pulled file identical.
+  - `usbreset` on the computer: the same adbd, `BIND` 0.16 s after `DISABLE`, the gadget bound again, `ENABLE` 0.7 s after the reset. A fresh adb server on the computer listed the phone at once.
+
+Then remove item 2's workarounds that are no longer needed:
+- `usb-mtp-reconnect.py`'s replug at session start was for adb lost to the computer's reset at boot. The reconnect after an unlock is for MTP's storage list, which mtp-server adds only after the unlock, and it stays.
+- The memory note about pushing single files.
+
+Both are to be checked before anything is removed. The memory note "push single files only" also goes once the image is in.
+
 ### Upstream state (read 2026-12-12)
 
 - Only libncicore #46 is merged. Every other merge request from both ports is open, and nothing is in the 24.04-2.x archive.

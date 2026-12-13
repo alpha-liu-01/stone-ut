@@ -61,6 +61,19 @@ boot/ut-init/rootfs-overlay/usr/lib/stone/qtubuntu/qt6/libqpa-ubuntumirclient.so
     (https://gitlab.com/ubports/development/core/qtubuntu, commit
     b4f0209c3d7dd59c66755927418a544722850824) plus the patch above. LGPL-3.0.
 
+tools/adbd/adbd-*.patch
+    Changes to adbd as UBports packages it (Android's packages/modules/adb
+    plus UBports' packaging/adbd patches), from giuliac-ut (the same
+    author). Apache-2.0, like adb.
+
+boot/ut-init/rootfs-overlay/usr/lib/stone/adbd/adbd
+    Built by tools/adbd/build.sh from Android's packages/modules/adb
+    (https://android.googlesource.com/platform/packages/modules/adb, tag
+    android-14.0.0_r45) with UBports' packaging/adbd
+    (https://gitlab.com/ubports/development/core/packaging/adbd, commit
+    6391ffe9e12162de349fe595fdf8d92b5cbf443f) and the patches above.
+    Apache-2.0.
+
 boot/ut-init/rootfs-overlay/usr/share/stone/*.xml
     Edited copies of Android audio policy files (AOSP, The Linux
     Foundation). Apache-2.0; each keeps its header.

@@ -169,6 +169,11 @@ Two optional pieces apply the same idea to Qt 6 apps and web views:
   - usb-moded with [usb-moded !28](https://gitlab.com/ubports/development/core/packaging/usb-moded/-/merge_requests/28).
   - 0001 can be used alone.
 - **Notes:** `giuliac-ut:docs/stage4-hardware.md`, item 19.
+- **On stone** (`stone-ut:docs/roadmap-release.md`, item 21), with `stone-ut:usr/lib/stone/usb-gadget-rebind.py` as the binder:
+  - **Pulling the cable:** usb-moded leaves the mode at once and restarts adbd, so 0002 is not involved. It matters when **the computer resets the device with the cable in**. `usbreset` on the computer shows it: the packaged adbd stays dead until a replug, while the fixed one re-arms in under a second.
+  - **The computer's adb server:** after such a reset, a running adb server does not list the phone again by itself (no hotplug event); a fresh one does.
+  - **Don't use `soft_connect` as the test:** writing `disconnect` to `/sys/class/udc/*/soft_connect` reset the phone on this 5.4 kernel with Qualcomm's dwc3 driver.
+- **Testing 0001:** the crash itself does not come on demand. Count the PAM session lines instead: with the bug, a push's session is opened but never closed.
 - **Upstream:**
   - [adbd !12](https://gitlab.com/ubports/development/core/packaging/adbd/-/merge_requests/12) (0001): draft;
   - [adbd !13](https://gitlab.com/ubports/development/core/packaging/adbd/-/merge_requests/13) (0002): draft, waiting for usb-moded !28;

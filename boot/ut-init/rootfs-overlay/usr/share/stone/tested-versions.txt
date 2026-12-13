@@ -1,5 +1,6 @@
 # Package versions the port was tested with (docs/roadmap-release.md item 7).
 # update-fixups.py reports packages whose installed version differs.
+adbd 1:14.0.0+r45-0ubports1+0~20260505122413.7+ubports24.04.2~1.gbp6391ff
 ayatana-indicator-sound 24.5.3-1ubports1~20260911184727.1~ed446d5+ubports24.04.2
 biometryd-bin 0.4.0+0~20260423213326.36+ubports24.04.2~1.gbp816029
 bluebinder 1.0.20-0ubports1~20261109110823.1~6ac143f+ubports24.04.2
