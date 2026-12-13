@@ -21,7 +21,7 @@ after every dpkg run (/etc/apt/apt.conf.d/99stone-update-fixups):
   cannot match MVNOs by IMSI or GID1, ofono-apndb-plugin#2).
 
 Reported only (they patch at boot and leave unknown builds alone):
-display-setup.sh's Mir patch and Settings page. Also reports packages whose
+display-setup.sh's rebuilt libraries and Settings page. Also reports packages whose
 version differs from the one the port was tested with
 (/usr/share/stone/tested-versions.txt).
 """
@@ -165,16 +165,21 @@ def display_setup():
     results = []
     if not os.path.exists(DISPLAY_SETUP):
         return results
-    c = shell_constants(DISPLAY_SETUP, "STOCK_SHA", "PAGE_STOCK_SHA")
+    c = shell_constants(DISPLAY_SETUP, "STOCK_SHA", "PAGE_STOCK_SHA", "QTMIR_STOCK_SHA",
+                        "QPA5_STOCK_SHA", "QPA6_STOCK_SHA")
     lib = "/usr/lib/aarch64-linux-gnu/mir1/server-platform/graphics-android2.so.16"
     page = "/usr/share/lomiri-system-settings/qml-plugins/brightness/PageComponent.qml"
+    qtmir = "/usr/lib/aarch64-linux-gnu/qt5/qml/QtMir.0.1/Application/libqtmirapplicationplugin.so"
+    qpa = "/usr/lib/aarch64-linux-gnu/%s/plugins/platforms/libqpa-ubuntumirclient.so"
     # display-setup bind-mounts its copies over these files. While mounted,
     # the installed file underneath cannot be read, but "display-setup.sh
     # mounts" (after every dpkg run and at boot) only mounts a copy over the
     # build it was made from, so a mount means the installed build is known.
-    for name, path, known in (("Mir 120 Hz patch", lib, c.get("STOCK_SHA")),
-                              ("Settings refresh-rate page", page,
-                               c.get("PAGE_STOCK_SHA"))):
+    for name, path, known in (("Mir platform (120 Hz, live refresh rate)", lib, c.get("STOCK_SHA")),
+                              ("Settings refresh-rate page", page, c.get("PAGE_STOCK_SHA")),
+                              ("QtMir texture fixes", qtmir, c.get("QTMIR_STOCK_SHA")),
+                              ("Qt 5 apps' refresh rate", qpa % "qt5", c.get("QPA5_STOCK_SHA")),
+                              ("Qt 6 apps' refresh rate", qpa % "qt6", c.get("QPA6_STOCK_SHA"))):
         mounted = run(["mountpoint", "-q", path])[0] == 0
         if mounted:
             results.append((True, f"{name}: active"))

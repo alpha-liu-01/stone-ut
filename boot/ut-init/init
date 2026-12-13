@@ -162,6 +162,11 @@ for f in \
     usr/lib/stone/speaker-route.sh \
     etc/systemd/user/media-hub.service.d/zz-stone-unconfined.conf \
     usr/lib/stone/media-hub-server \
+    etc/systemd/system/stone-refresh-rate.path \
+    etc/systemd/system/multi-user.target.wants/stone-refresh-rate.path \
+    etc/systemd/system/stone-refresh-rate-request.service \
+    usr/lib/tmpfiles.d/stone-refresh-rate.conf \
+    usr/lib/stone/refresh-rate-request.sh \
     ; do
     rm -f "/newroot/$f"
 done

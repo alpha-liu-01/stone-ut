@@ -21,5 +21,8 @@ ofono-binder-plugin-ext-qti 0.0.1-0ubports1~20261023134024.3~b63b0c6+ubports24.0
 ofono-sailfish 1.29+git12-0ubports1~20260512073109.25~cc444e3+ubports24.04.2
 ofono-sailfish-apndb-plugin 0.20230719~20260330221020.5~8585296+ubports24.04.2
 pulseaudio 1:16.1+dfsg1-2ubuntu10.1ubports1+0~20261008092456.3+ubports24.04.2~1.gbpe0c6e8
+qml-module-qtmir0.1 0.7.2+0~20260902145802.6+ubports24.04.2~1.gbp418ba7
+qtubuntu-android 0.66~20260611093408.21~b4f0209+ubports24.04.2
+qtubuntu-qt6 0.66~20260611093408.21~b4f0209+ubports24.04.2
 sensorfw-qt5 0.15.1+really0.15.1-0ubports1+0~20260511065435.4+ubports24.04.2~1.gbp5adfe6
 usb-moded 0.86.0+mer69-0ubports1+0~20260316041145.24+ubports24.04.2~1.gbp098e3a

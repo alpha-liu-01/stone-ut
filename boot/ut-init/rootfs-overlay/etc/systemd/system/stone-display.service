@@ -1,0 +1,17 @@
+[Unit]
+Description=The panel's refresh rate, switched live
+# See /usr/lib/stone/display-service.py (docs/roadmap-release.md, item 21): io.stone.Display1 on
+# the system bus, used by the refresh rate section of System Settings > Brightness and by
+# stone-refresh-rate. The composer's display config service runs in the Android container.
+After=lxc-android-config.service dbus.service stone-display-setup.service
+Wants=lxc-android-config.service
+
+[Service]
+Type=dbus
+BusName=io.stone.Display1
+ExecStart=/usr/bin/python3 -I /usr/lib/stone/display-service.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -57,6 +57,7 @@ Checked 2026-11-11 for this document:
 18. Install on either slot: crDroid on slot `_a` hung on the boot logo.
 19. NTSync for Wine on this 5.4 kernel.
 20. Lomiri with Wine's windows: the screen flashes to the wallpaper, then Lomiri crashes (qtmir).
+21. Fixes from giuliac-ut that apply here: the live refresh-rate switch, apps at the panel's real rate, adbd's crashes, and smaller items.
 
 ## 1. Recovery
 
@@ -1243,6 +1244,175 @@ Image `out/halium14/boot-ut.img` SHA256 `a9f372d3a1fad0817f2b4d50098d152b27114f8
 Next:
 - Upstream: an issue and a merge request for qtmir with both patches (item 5), and an issue for the android platform's leaked `mga::Buffer` texture. Shown to the user first.
 - UTDeck: its S1 can point to this item. The Ace 5 runs the same qtmir, so the same plugin should fix it there.
+
+## 21. Fixes from giuliac-ut
+
+The giuliac-ut port (OnePlus Ace 5) was built from this port's notes. While UTDeck was developed on it, it gained 65 commits (to `dab7327`, 2026-12-11). They were checked on 2026-12-12 for what applies here. The fixes that apply to Ubuntu Touch in general, from both ports, are listed for other ports' maintainers in [fixes-for-other-ports.md](fixes-for-other-ports.md), with their upstream states. This item covers only stone.
+
+Already here, from giuliac-ut or shared with it: `26564e6` (qtmir textures), `221c612` (NTSync), `8d87991` (the earbuds' own volume), `4b4ba95` (LE keyboards, bluebinder, call volume). Several of giuliac-ut's own files came from here in the first place: `mms-route.py`, `apndb-prefer-mvno.py`, `bt-autoconnect.py`, `gnss-netstate.py`, the netd stub, the repowerd config generator, the biometryd build.
+
+### Apply (in this order)
+
+1. **The refresh-rate switch, live** (the user's request). Today's switch saves the choice and restarts lightdm, so open apps close. giuliac-ut's version switches at once:
+   - **Mir's Android platform**, rebuilt from source instead of today's byte patch. On `72f96d2`:
+     - this port's present-fence patch (`tools/upstream/mir-android2-platform-0001-…`);
+     - giuliac-ut's `0001` (Mir reads the display configuration again when the vsync period changes);
+     - its `0002` (Mir answers the composer's refresh request with a frame, except within 1.5 s of a display power change);
+     - its `0003` (one EGLImage per buffer and display, for screen capture).
+
+     The four apply together without conflicts (checked 2026-12-12).
+     - It goes in `display-setup.sh` like the qtmir plugin: a bind mount checked against the stock `146cf674…`.
+     - This replaces today's byte patch.
+   - **The service:** giuliac-ut's `display-config.py` (`io.giuliac.Display1`, renamed for stone) with this port's HIDL backend. `display-mode.py` already has every call needed: `perform()` ops 3–6 and `OP_REFRESH_SCREEN` 10, which it already sends after a switch.
+   - **Settings:** the Brightness section becomes giuliac-ut's slider, or two choices that switch at once. The confirmation dialog goes.
+   - The save file and the boot step in `display-setup.sh` stay; `stone-refresh-rate` calls the service.
+   - Kernel patch `0008` already sends the panel's rate command at each change.
+   - **Live test:** switch 60 and 120 on a still home screen, then while scrolling. Check the panel (`fps-panel.py`), `mirout` on both sockets, and a running app.
+   - Also check a wake at each rate, since giuliac-ut's black screen after a wake came from 0002 before its 1.5 s guard.
+   - Then check the frame rate while scrolling at 120 Hz against item 11's 95–103 fps, because the rebuilt module replaces the byte patch.
+2. **Apps at the panel's real rate:** giuliac-ut's `qtubuntu-0001` (Qt 5 and Qt 6 `ubuntumirclient` plugins).
+   - This port has the bug too: item 11's "the test app's own `frameSwapped` counter under-counted by half" was it, so every app animates at double speed at 120 Hz.
+   - Needed for item 1's running apps to follow a switch.
+   - Installed like the others (bind mount, checked against the stock plugin).
+   - **Live test:** a test app through `QT_PLUGIN_PATH` first. Qt's "using vsync: 8.33 ms", and a rotation at its real speed.
+3. **adbd:** giuliac-ut's `adbd-0001` fixes this port's segfault on `adb push` (item 2, "adbd sometimes segfaults on `adb push`"; the same freed PAM handle).
+   - First check that the stock `/usr/bin/adbd` here is `794973fa…`, the build giuliac-ut's binary (`6ecb71f9…`) was made from. If it is, the binary can be reused; otherwise rebuild with `tools/adbd/build.sh`.
+   - `adbd-0002` (adb lost for good after a reset, also seen in item 2) only together with a gadget re-bind. That is the UDC part of giuliac-ut's `usb-recheck.py` with `4e00000.dwc3`, or usb-moded !28.
+   - Then check whether `usb-mtp-reconnect.py` is still needed.
+   - **Live test:** a directory push and pushes back to back. Then (with 0002) unplug and replug, and a computer resetting the device.
+4. **Small files:**
+   - `/etc/environment` with `GLIBC_TUNABLES="glibc.rtld.optional_static_tls=4096"`, so `adb shell 'command'` can run libhybris programs (several test scripts set it by hand today).
+   - `mms-route.py`: giuliac-ut's re-check on NetworkManager's state changes, the 15 s route check, and the dotfile temporary name.
+   - The call handler's crash recovery drop-in (`zz-giuliac-recover.conf`), beside `zz-stone-ucm-ports.conf`.
+   - `--elevated-privileges=LSM` for `lxc-attach` in `logd-watchdog.py` and `bt-address.sh`. This only silences a warning.
+5. **For UTDeck's Wine games:** qtmir's server library with `qtmir-0003` (Lomiri aborting when a window that minimized itself is activated) and `qtmir-0005`, with Mir's `mir1-0001` (a log line on every frame), `mir1-0004` and `mir1-0006`.
+   - giuliac-ut's prebuilt pair also carries its X11-on-the-GPU work and needs its Xwayland, so build a pair with only these patches.
+
+### Test first, then decide
+
+| Fix | Test on stone |
+| --- | --- |
+| Wake-on-WLAN (`wifi.wake-on-wlan=8`): Wi-Fi dropped at every suspend | `iw phy phy0 wowlan show`; Wi-Fi and `suspend_stats` after a suspend (never measured here) |
+| The Bluetooth switch cutting the chip's power (giuliac-ut's rfkill rules, indicator patch, `bt-power-watch.py`) | dmesg and logcat around a toggle off and on; item 13's open "HAL dies while Bluetooth is off" may be this |
+| `crtc_event` CPU time (`vblankoffdelay` 0) | `top -H` with the screen on and still, before and after `echo 0 > /sys/module/drm/parameters/vblankoffdelay`; probably small on this video-mode panel |
+| GNSS assistance certificates (`gnss-cacert.py`, HIDL `vendor.qti.hardware.cacert@1.0`, declared in this vendor's manifest) | logcat "Waited one second for vendor.qti.hardware.cacert"; `xtradownloadtime` in `xtra.sqlite` |
+| `ims_rtp_daemon` restart loop | logcat "Dpl initialize Failure", init restarts |
+| The A/B slot marked successful (`mark-boot-successful`) | `fastboot getvar slot-successful:b` and `slot-retry-count:b` |
+| `console-setup.service` failing | `systemctl --failed` |
+| A CPU floor in a user's cgroups (`CONFIG_UCLAMP_TASK_GROUP=y` here) | `cat /sys/fs/cgroup/cgroup.controllers`; only for UTDeck |
+| Game controllers' raw HID rule | a pad in Steam Input or SDL; only for UTDeck |
+| 60 fps video | `dumpsys media.camera` frame-rate ranges; a camera recording here had just under 24 fps (`roadmap-hardware-2.md`, item 3) |
+| Bluetooth background scan with the LE keyboard paired, during suspend | `suspend_stats` and wakeup sources. giuliac-ut's fix (LL privacy) cannot work on 5.4 |
+
+### Not applicable here
+
+- Android 16 / AIDL only:
+  - the ringback patch (the HIDL interface uses a bool);
+  - `qcrilam-bridge`, `hfd-feedback`, the KeyMint shared secret, the tethering stub for `nicmd`.
+- The droid audio module only (this port uses UCM). This covers the reader thread for recording while playing, the audio policy's 16-bit inputs, `bt-sco-hal`, and the stuck binder in PulseAudio.
+- Kernel 6.1 only:
+  - MTP: this kernel has `f_mtp` (`0007`).
+  - The 5 s controller drop: 5.4's `hci_conn_security` waits instead.
+  - `hci_vhci` legacy SCO: this port has `0009`.
+  - The Bluetooth suspend notifier quirk: 5.4 has none.
+- OnePlus only: the alert slider, under-display fingerprint light, UPower's charger units, `usb-recheck.py`'s cable event replay, horae, the thermal levels.
+- The QMS / QHDC GNSS wait: no QMS on this vendor.
+- NFC: absent on this unit.
+- X11 on the GPU (Xwayland with DRI3, landscape X screen, lower resolutions) and Morph's `--display=none`: they need giuliac-ut's Xwayland. They could follow once item 1 and the Mir rebuild are in place.
+- Waydroid (giuliac-ut's stage 8): Halium 16 images. This port would need its own Halium 14 images first; parts that would carry over are listed in `fixes-for-other-ports.md`.
+
+### Items 1 and 2: implementation (2026-12-12)
+
+Read on the phone first: the packaged files are the builds giuliac-ut's patches were made for.
+- `mir1-platform-graphics-android2-16` `1.8.0~…~72f96d2`: stock `146cf674…`, today under the byte patch `bc58bdfd…`.
+- `qtubuntu-android` and `qtubuntu-qt6` `0.66~20260611093408.21~b4f0209`: `af0545ba…` and `433aff7e…`, the same as giuliac-ut's.
+- `adbd` `794973fa…`, the same as giuliac-ut's (for item 3).
+
+**Mir's Android platform:** `tools/mir-android2-platform/build.sh`, with Debian's flags as `tools/qtmir/`.
+- The patches, in order:
+  - `0001`: this port's present-fence patch;
+  - `0002`–`0004`: giuliac-ut's `0001`–`0003`.
+- Unpatched, the build has the packaged module's `.text` size (`0x391a0`), libraries, exports and imports.
+- Patched: `ce1c1040…`, the same from two builds.
+- It goes to `usr/lib/stone/mir/` in the overlay.
+- `display-setup.sh` bind-mounts it over the stock `146cf674…`, in place of the byte patch. It is mounted from the root filesystem, not from `/run`.
+
+**The apps' plugins:** `tools/qtubuntu/build.sh` (giuliac-ut's script).
+- Qt 5 `a4c48278…`, Qt 6 `677ac933…`: byte for byte giuliac-ut's tested builds.
+- They go to `usr/lib/stone/qtubuntu/qt5|qt6/`, bind-mounted over the stock plugins.
+
+**The service:** `usr/lib/stone/display-service.py` (`stone-display.service`, root).
+- It offers `io.stone.Display1`, the interface of giuliac-ut's `io.giuliac.Display1`: `RefreshRates`, `RefreshRate`, `SetRefreshRate(u)`. The backend is `display-mode.py`'s HIDL client.
+- It keeps the choice in `/etc/stone/refresh-rate`.
+- D-Bus policy: `etc/dbus-1/system.d/io.stone.Display1.conf`.
+- At its start it sets the saved rate if the panel is in another mode. `display-setup.sh` still sets a saved 60 before lightdm, so the session starts at that rate.
+
+**Settings:** `RefreshRate.qml` offers one choice per panel rate ("Standard (60 Hz)", "Smooth (120 Hz)").
+- A tap switches at once through the service. The restart dialog is gone, and the section is hidden when the service does not answer.
+- `refresh_rate.py` is giuliac-ut's, over D-Bus.
+- `stone-refresh-rate 60|120` calls the service, as any user. When the service does not answer, root switches the panel directly.
+
+**Removed:** the request path (`stone-refresh-rate.path`, `stone-refresh-rate-request.service`, `refresh-rate-request.sh`, the tmpfiles entry). The init deletes their installed copies.
+
+**Also changed:**
+- `update-fixups.py` reports the qtmir and qtubuntu copies too.
+- `tested-versions.txt` lists `qml-module-qtmir0.1`, `qtubuntu-android` and `qtubuntu-qt6`.
+- `SOURCES.md` and `NOTICE` cover the new binaries.
+
+**Live test:** `tools/phone-debug/stone-refresh-live-test.sh`.
+- It installs everything until the next reboot: bind mounts, and the service as a transient unit. Then it restarts lightdm with the rebuilt Mir module.
+- Its other commands: `status`, `set 60|120`, `anim` (`anim-speed.qml`, a Qt 5 app printing degrees and frames per second) and `wake` (`stone-wake-test.py`, giuliac-ut's virtual power key test).
+- Pushed to the phone: `stone-refresh-live.tar` `639bfc86…` and the script.
+
+### Items 1 and 2: live test (2026-12-12)
+
+After `install` and an unlock:
+- Every copy was in place, and the system compositor ran the rebuilt module.
+- The service found "60 Hz (config 2), 120 Hz (config 0)" and started at 120 Hz.
+
+| Test | Result |
+| --- | --- |
+| A Qt 5 app at 120 Hz (`anim-speed.qml`) | Qt's "Animation Driver: using vsync: 8.33 ms"; 180.0 degrees a second (the real speed) at 120 frames a second |
+| A switch on a still home screen, 120 → 60 → 120 | the panel's vsync 8.35 → 16.71 → 8.35 ms within the same second; the system compositor and Lomiri (`mirout`) followed each time; the composer chose its other 60 Hz variant, config 3, by itself |
+| The app running through a switch | 120 frames a second, then Qt's "animation driver switched to timer mode" and 60 frames a second at 60 Hz, then 120 again; 178–181 degrees a second throughout |
+| System Settings > Brightness | the switch is instant, no dialog, apps stay open; the smoothness difference is significant (user) |
+| The app drawer scrolled at 120 Hz, 25 s | 92.5–101.7 committed frames a second, mean 98.3, GPU at 700 MHz: as with the byte patch (item 11: 95–103) |
+| The app drawer scrolled at 60 Hz after a live switch, 20 s | 58.7–59.8, mean 59.3: a frame on every refresh |
+| Wakes (`stone-wake-test.py`, a virtual power key) | 20 of 20 at 120 Hz, 10 of 10 at 60 Hz, each with new frames on the panel |
+| The kernel log | no GPU page fault or hang |
+
+The phone was set back to 120 Hz (saved).
+
+Image `out/halium14/boot-ut.img` SHA256 `84d0ef9c022147501b95175fc90ee22916ddb53649557ac2c1666724bfe6ca98` (copy `boot-ut-84d0ef9c.img`), kernel `#20`. Not flashed yet.
+- It is `a9f372d3…` (item 20) plus items 1 and 2 above. The overlay changes are the new and changed files listed there, and the request path removed. The init also deletes the request path's installed files.
+- The kernel is identical (`97d7776b…`), and the recovery's contents are identical (466 entries).
+- To check after the boot:
+  - `stone-display-setup` logs "compositor: present-fence wait removed, live refresh rate switch" and both "qtubuntu (Qt 5/6): apps get the panel's refresh rate" lines;
+  - `stone-display.service` is active;
+  - `stone-refresh-rate.path` is gone;
+  - the Settings section switches;
+  - `anim-speed.qml` turns at 180 degrees a second with no override.
+- Flashed 2026-12-12 (slot `_b`). After the boot:
+  - `stone-display-setup` logged:
+    - "compositor: present-fence wait removed, live refresh rate switch";
+    - "settings: refresh rate section added to Brightness";
+    - "qtmir: texture ownership fixes in place";
+    - "qtubuntu (Qt 5): apps get the panel's refresh rate", and the same for Qt 6.
+
+    The four copies are mounted from `/usr/lib/stone`: `ce1c1040…`, `a4c48278…`, `677ac933…`, `9f37c44d…`.
+  - `stone-display.service` is active ("60 Hz (config 2), 120 Hz (config 0)", 120 Hz at start).
+  - The request path's unit, script and tmpfiles entry are gone.
+  - `anim-speed.qml` with no override: Qt's step 8.33 ms, 180 degrees a second at 120 frames a second.
+  - `stone-refresh-rate 60`, then `120`, as phablet: the panel, the system compositor and Lomiri each followed within 2 s; 120 is saved.
+  - `stone-ntsync`, `stone-bt-volume` and Lomiri are active. No failed units, and no GPU fault in the kernel log.
+
+### Upstream state (read 2026-12-12)
+
+- Only libncicore #46 is merged. Every other merge request from both ports is open, and nothing is in the 24.04-2.x archive.
+- Waiting for an answer from this side:
+  - lxc-android-config !217: the maintainers suggest dropping the logrotate file instead.
+  - docs.ubports.com !724: a reviewer asked whether it contains AI output.
+  - kernel-nothing-sm7325 !1: the same reviewer said UBports' coming AI policy will likely reject it.
 
 ## Sources
 

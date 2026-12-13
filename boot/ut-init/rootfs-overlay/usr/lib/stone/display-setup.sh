@@ -1,39 +1,45 @@
 #!/bin/sh
 # Smooth 120 Hz on stone; runs before lightdm (stone-display-setup.service).
 #
-# 1. lomiri-system-compositor (Mir's android2 platform, real_hwc2_wrapper.cpp,
-#    RealHwc2Wrapper::set()) blocks after every HWC present until the
-#    *previous* frame's present fence signals ("FIXME: is needed at all?").
-#    Qualcomm's composer signals it a vsync late, so every frame costs two
-#    vsyncs: 60 Hz on the 120 Hz panel. A copy of graphics-android2.so.16 with
-#    that sync_wait() timeout changed from -1 to 0 (one instruction) is
-#    bind-mounted over the original. Back pressure still comes from Mir's
-#    three framebuffers, each guarded by the present fence of the frame after
-#    it. Only done when the installed file is the exact build the patch was
-#    made for; any other build (package update) is left alone and logged.
+# 1. Mir's Android platform (graphics-android2.so.16, the system compositor's):
+#    a build with tools/mir-android2-platform's patches is bind-mounted over
+#    the packaged module. Without 0001, RealHwc2Wrapper::set() blocks after
+#    every HWC present until the *previous* frame's present fence signals,
+#    which Qualcomm's composer does a vsync late, so every frame costs two
+#    vsyncs: 60 Hz on the 120 Hz panel (roadmap-hardware-2.md item 11). 0002
+#    and 0003 let a refresh rate switched through the composer reach Mir,
+#    Lomiri and apps without a display restart, 0004 stops screen capture
+#    sessions leaking GPU memory (roadmap-release.md item 21). Until item 21
+#    this was a one-instruction byte patch of the stock module (0001 only).
 # 2. GPU: msm-adreno-tz sees the GPU ~60% busy while Lomiri scrolls (CPU, GPU
 #    and the system compositor work one after another) and keeps it at its
 #    lowest clock, 266 MHz, which takes ~16 ms per frame. mod_percent=200 makes
 #    it count busy time double, so it ramps under that load and still drops
 #    back when idle. (On Android, the QTI perf HAL raises the floors on touch.)
 # 3. Refresh rate: if /etc/stone/refresh-rate says 60, switch the panel to its
-#    60 Hz mode before the system compositor starts (Mir reads the rate once,
-#    at start, and paces all clients by it). Default: 120 Hz.
+#    60 Hz mode before the system compositor starts, so the session starts at
+#    the saved rate. Later switches are live (stone-display.service). Default:
+#    120 Hz.
 # 4. System Settings > Brightness gets a "Refresh rate" section: a copy of the
 #    stock page with a Loader for /usr/share/stone/settings/RefreshRate.qml is
-#    bind-mounted over it, only when the stock page is the exact version the
-#    copy was made from (otherwise the page is left alone and logged).
+#    bind-mounted over it.
 # 5. Lomiri's QtMir.Application plugin (qml-module-qtmir0.1): a build with
-#    tools/qtmir's two patches is bind-mounted over the packaged one, only when
-#    that is the exact build the patches were made for. Without them Lomiri
-#    deletes and rebinds textures Mir owns; with Wine's windows the screen
-#    flashes to the wallpaper and Lomiri crashes (docs/roadmap-release.md,
-#    item 20). Lomiri starts after lightdm, so after this.
+#    tools/qtmir's two patches is bind-mounted over the packaged one. Without
+#    them Lomiri deletes and rebinds textures Mir owns; with Wine's windows the
+#    screen flashes to the wallpaper and Lomiri crashes (item 20). Lomiri
+#    starts after lightdm, so after this.
+# 6. The apps' Qt platform plugins (qtubuntu-android for Qt 5, qtubuntu-qt6):
+#    builds with tools/qtubuntu's patch are bind-mounted over the packaged
+#    ones. Without it every app takes its screen for 60 Hz, so on the 120 Hz
+#    panel its animations run at twice their speed, and a refresh rate switch
+#    never reaches it (item 21).
+# Every copy is mounted only when the packaged file is the exact build the
+# copy was made for; any other build (a package update) is left alone and
+# logged.
 LIB=/usr/lib/aarch64-linux-gnu/mir1/server-platform/graphics-android2.so.16
 STOCK_SHA=146cf674cde6fe8590f8150b0f7120a17083e7ef32724be38f7752b30dbdb18b
-PATCHED_SHA=bc58bdfd7c258787d2291f489d08dfa7fa973356283147cdabcbf6c70e07347d
-PATCH_OFFSET=247860          # 0x3c834: mov w1,#-1 (01 00 80 12) -> mov w1,#0 (01 00 80 52)
-RUN=/run/stone-display
+LIB_COPY=/usr/lib/stone/mir/graphics-android2.so.16
+LIB_COPY_SHA=ce1c1040632eaa6ea191e0361eeeb5984c4eb1475bceb0061bb0e26f6df50855
 GPU=/sys/class/kgsl/kgsl-3d0/devfreq
 RATE_FILE=/etc/stone/refresh-rate
 PAGE=/usr/share/lomiri-system-settings/qml-plugins/brightness/PageComponent.qml
@@ -43,33 +49,47 @@ QTMIR=/usr/lib/aarch64-linux-gnu/qt5/qml/QtMir.0.1/Application/libqtmirapplicati
 QTMIR_STOCK_SHA=0bca91be435c6fb754ceeea0dfc59f5c12cc1878367261c76c7d803891074516
 QTMIR_COPY=/usr/lib/stone/qtmir/libqtmirapplicationplugin.so
 QTMIR_COPY_SHA=9f37c44d4ea6f0fd0d2e4152d6a2b00d1db3d9f369a020f3114769f8ecd66fba
+QPA5=/usr/lib/aarch64-linux-gnu/qt5/plugins/platforms/libqpa-ubuntumirclient.so
+QPA5_STOCK_SHA=af0545bad0f3b815f0ce4a419f8e06ea8799a0f910d588b8a8962ca7ac12a372
+QPA5_COPY=/usr/lib/stone/qtubuntu/qt5/libqpa-ubuntumirclient.so
+QPA5_COPY_SHA=a4c482786b44be41dc0477bb6769b1c3d738ba374c09ac847967bfc16416ab38
+QPA6=/usr/lib/aarch64-linux-gnu/qt6/plugins/platforms/libqpa-ubuntumirclient.so
+QPA6_STOCK_SHA=433aff7edaffb80fba89bd67e9c0362d39c765a0c8cea3337b349e79423d17cf
+QPA6_COPY=/usr/lib/stone/qtubuntu/qt6/libqpa-ubuntumirclient.so
+QPA6_COPY_SHA=677ac93335c80df13bf919e31c34202136a4be3902bd9084e26ea79127572294
 
 log() { echo "stone-display-setup: $*"; }
 
-patch_compositor() {
-    if mountpoint -q "$LIB"; then
-        log "compositor: already patched"
+sha() { sha256sum < "$1" | cut -d' ' -f1; }
+
+# bind_copy NAME TARGET STOCK_SHA COPY COPY_SHA DONE_MESSAGE
+# The copies live on the root filesystem (/usr/lib/stone), not in /run: a
+# library bind-mounted from a noexec mount cannot be mapped executable.
+bind_copy() {
+    name=$1 target=$2 stock=$3 copy=$4 copy_sha=$5 done_msg=$6
+    if mountpoint -q "$target"; then
+        log "$name: already in place"
         return
     fi
-    sum=$(sha256sum < "$LIB" | cut -d' ' -f1)
-    if [ "$sum" != "$STOCK_SHA" ]; then
-        log "compositor: $LIB is not the build the patch was made for ($sum); left alone, 60 Hz frame pacing"
+    if [ ! -e "$target" ]; then
+        log "$name: $target is not installed"
         return
     fi
-    mkdir -p "$RUN"
-    # Build the copy under a new name and rename it into place: when this
-    # runs again after a dpkg run, the running compositor still has the old
-    # copy mapped, and rewriting that file in place crashes it.
-    new="$RUN/graphics-android2.so.16.new"
-    cp "$LIB" "$new"
-    printf '\001\000\200\122' | dd of="$new" bs=1 seek=$PATCH_OFFSET conv=notrunc status=none
-    if [ "$(sha256sum < "$new" | cut -d' ' -f1)" != "$PATCHED_SHA" ]; then
-        log "compositor: patched copy has the wrong checksum; not used"
-        rm -f "$new"
+    sum=$(sha "$target")
+    if [ "$sum" != "$stock" ]; then
+        log "$name: $target is not the build the copy was made for ($sum); left alone"
         return
     fi
-    mv -f "$new" "$RUN/graphics-android2.so.16"
-    mount --bind "$RUN/graphics-android2.so.16" "$LIB" && log "compositor: present-fence wait removed"
+    if [ -n "$copy_sha" ] && [ "$(sha "$copy")" != "$copy_sha" ]; then
+        log "$name: $copy has the wrong checksum; not used"
+        return
+    fi
+    mount --bind "$copy" "$target" && log "$name: $done_msg"
+}
+
+compositor() {
+    bind_copy compositor "$LIB" "$STOCK_SHA" "$LIB_COPY" "$LIB_COPY_SHA" \
+        "present-fence wait removed, live refresh rate switch"
 }
 
 gpu_governor() {
@@ -98,45 +118,28 @@ refresh_rate() {
 }
 
 settings_page() {
-    if mountpoint -q "$PAGE"; then
-        log "settings: brightness page already replaced"
-        return
-    fi
-    sum=$(sha256sum < "$PAGE" | cut -d' ' -f1)
-    if [ "$sum" != "$PAGE_STOCK_SHA" ]; then
-        log "settings: $PAGE is not the version the copy was made from ($sum); no refresh rate section"
-        return
-    fi
-    mount --bind "$PAGE_COPY" "$PAGE" && log "settings: refresh rate section added to Brightness"
+    bind_copy settings "$PAGE" "$PAGE_STOCK_SHA" "$PAGE_COPY" "" "refresh rate section added to Brightness"
 }
 
 qtmir_plugin() {
-    if mountpoint -q "$QTMIR"; then
-        log "qtmir: patched plugin already in place"
-        return
-    fi
-    sum=$(sha256sum < "$QTMIR" | cut -d' ' -f1)
-    if [ "$sum" != "$QTMIR_STOCK_SHA" ]; then
-        log "qtmir: $QTMIR is not the build the patches were made for ($sum); left alone"
-        return
-    fi
-    if [ "$(sha256sum < "$QTMIR_COPY" | cut -d' ' -f1)" != "$QTMIR_COPY_SHA" ]; then
-        log "qtmir: $QTMIR_COPY has the wrong checksum; not used"
-        return
-    fi
-    mount --bind "$QTMIR_COPY" "$QTMIR" && log "qtmir: texture ownership fixes in place"
+    bind_copy qtmir "$QTMIR" "$QTMIR_STOCK_SHA" "$QTMIR_COPY" "$QTMIR_COPY_SHA" "texture ownership fixes in place"
+}
+
+qt_platform_plugins() {
+    bind_copy "qtubuntu (Qt 5)" "$QPA5" "$QPA5_STOCK_SHA" "$QPA5_COPY" "$QPA5_COPY_SHA" "apps get the panel's refresh rate"
+    bind_copy "qtubuntu (Qt 6)" "$QPA6" "$QPA6_STOCK_SHA" "$QPA6_COPY" "$QPA6_COPY_SHA" "apps get the panel's refresh rate"
 }
 
 # dpkg replaces a file by renaming a new one over it, and a rename onto a
 # mount point fails (EBUSY): with these bind mounts in place, an upgrade of
-# mir1-platform-graphics-android2-16, lomiri-system-settings or
-# qml-module-qtmir0.1 would abort.
+# mir1-platform-graphics-android2-16, lomiri-system-settings,
+# qml-module-qtmir0.1, qtubuntu-android or qtubuntu-qt6 would abort.
 # /etc/apt/apt.conf.d/99stone-update-fixups calls "unmount" before dpkg runs
 # and "mounts" afterwards, which binds the copies again only when the newly
-# installed files are still the builds they were made from. The running
-# compositor and Settings keep what they loaded until they restart.
+# installed files are still the builds they were made from. Running programs
+# keep what they loaded until they restart.
 unmount() {
-    for f in "$LIB" "$PAGE" "$QTMIR"; do
+    for f in "$LIB" "$PAGE" "$QTMIR" "$QPA5" "$QPA6"; do
         while mountpoint -q "$f"; do
             umount -l "$f" && log "unmounted the copy over $f"
         done
@@ -145,16 +148,18 @@ unmount() {
 
 case "${1:-boot}" in
 boot)
-    patch_compositor
+    compositor
     gpu_governor
     refresh_rate
     settings_page
     qtmir_plugin
+    qt_platform_plugins
     ;;
 mounts)
-    patch_compositor
+    compositor
     settings_page
     qtmir_plugin
+    qt_platform_plugins
     ;;
 unmount)
     unmount

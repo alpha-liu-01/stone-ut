@@ -51,13 +51,25 @@ Sources:
 - the UBports packages: `apt-get source <package>=<version>` from `repo.ubports.com` (24.04-2.x);
 - Halium: the Android tree named below.
 
-### Patched at boot on the phone
+### Committed binaries: Mir's Android platform
 
-`/usr/lib/stone/display-setup.sh` writes a patched copy of `graphics-android2.so.16` to `/run/stone-display` (tmpfs) and bind-mounts it over the original:
-- **Package:** `mir1-platform-graphics-android2-16`, source [mir-android2-platform](https://gitlab.com/ubports/development/core/hybris-support/mir-android2-platform), 1.8.0~20260320103600.20~72f96d2+ubports24.04.2.
-- **Licence:** the project is GPL-3.0 and LGPL-3.0; the patched file, `real_hwc2_wrapper.cpp`, is LGPL-3.0.
-- **Hashes:** stock SHA256 `146cf674…`, patched `bc58bdfd…`.
-- **The change as a source patch:** [tools/upstream/mir-android2-platform-0001-server-dont-block-on-the-previous-frames-present-fence.patch](tools/upstream/).
+`boot/ut-init/rootfs-overlay/usr/lib/stone/mir/graphics-android2.so.16`, SHA256 `ce1c1040632eaa6ea191e0361eeeb5984c4eb1475bceb0061bb0e26f6df50855`, LGPL-3.0 ([licenses/LGPL-3.0.txt](licenses/LGPL-3.0.txt)). `display-setup.sh` bind-mounts it over the packaged module of `mir1-platform-graphics-android2-16` 1.8.0~20260320103600.20~72f96d2+ubports24.04.2 (SHA256 `146cf674…`) when that is installed. Until `docs/roadmap-release.md` item 21 this was a one-instruction byte patch of the stock module, made at boot (patched SHA256 `bc58bdfd…`).
+
+Built by [tools/mir-android2-platform/build.sh](tools/mir-android2-platform/build.sh):
+- from [mir-android2-platform](https://gitlab.com/ubports/development/core/hybris-support/mir-android2-platform) at commit `72f96d2` (the package's own);
+- plus [tools/mir-android2-platform/mir-android2-platform-0001 to 0004](tools/mir-android2-platform/): 0001 is this port's ([tools/upstream/](tools/upstream/), mir-android2-platform !21); 0002 to 0004 are [giuliac-ut](https://github.com/alpha-liu-01/giuliac-ut)'s 0001 to 0003;
+- in `ubuntu:24.04` with the UBports 24.04-2.x libraries (GCC 13.3, Debian's build flags). Unpatched, it has the packaged module's code size, libraries, exports and imports.
+
+### Committed binaries: the apps' Qt platform plugins
+
+`boot/ut-init/rootfs-overlay/usr/lib/stone/qtubuntu/`, LGPL-3.0 ([licenses/LGPL-3.0.txt](licenses/LGPL-3.0.txt)):
+- `qt5/libqpa-ubuntumirclient.so`, SHA256 `a4c482786b44be41dc0477bb6769b1c3d738ba374c09ac847967bfc16416ab38`, over `qtubuntu-android`'s (SHA256 `af0545ba…`);
+- `qt6/libqpa-ubuntumirclient.so`, SHA256 `677ac93335c80df13bf919e31c34202136a4be3902bd9084e26ea79127572294`, over `qtubuntu-qt6`'s (SHA256 `433aff7e…`).
+
+Both packages are 0.66~20260611093408.21~b4f0209+ubports24.04.2; `display-setup.sh` bind-mounts each copy only over that build. Built by [tools/qtubuntu/build.sh](tools/qtubuntu/build.sh):
+- from [qtubuntu](https://gitlab.com/ubports/development/core/qtubuntu) at commit `b4f0209c3d7dd59c66755927418a544722850824` (the packages' own);
+- plus [tools/qtubuntu/qtubuntu-0001-*.patch](tools/qtubuntu/), from giuliac-ut;
+- in `ubuntu:24.04` with the UBports 24.04-2.x libraries. The same files as giuliac-ut's (the same SHA256).
 
 ### Committed binaries: biometryd
 

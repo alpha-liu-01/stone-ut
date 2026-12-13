@@ -39,6 +39,28 @@ tools/upstream/mir-android2-platform-0001-*.patch
     A change to UBports' mir-android2-platform (real_hwc2_wrapper.cpp).
     LGPL-3.0, like that file.
 
+tools/mir-android2-platform/mir-android2-platform-*.patch
+    Changes to UBports' mir-android2-platform (the Android platform's
+    display, buffer and hwc2 code). 0001 is the one above; 0002 to 0004 are
+    from giuliac-ut (https://github.com/alpha-liu-01/giuliac-ut, the same
+    author). LGPL-3.0, like the files they change.
+
+boot/ut-init/rootfs-overlay/usr/lib/stone/mir/graphics-android2.so.16
+    Built by tools/mir-android2-platform/build.sh from UBports'
+    mir-android2-platform
+    (https://gitlab.com/ubports/development/core/hybris-support/mir-android2-platform,
+    commit 72f96d2) plus the patches above. LGPL-3.0.
+
+tools/qtubuntu/qtubuntu-0001-*.patch
+    A change to UBports' qtubuntu (the ubuntumirclient platform plugin),
+    from giuliac-ut (the same author). LGPL-3.0, like the files it changes.
+
+boot/ut-init/rootfs-overlay/usr/lib/stone/qtubuntu/qt5/libqpa-ubuntumirclient.so
+boot/ut-init/rootfs-overlay/usr/lib/stone/qtubuntu/qt6/libqpa-ubuntumirclient.so
+    Built by tools/qtubuntu/build.sh from UBports' qtubuntu
+    (https://gitlab.com/ubports/development/core/qtubuntu, commit
+    b4f0209c3d7dd59c66755927418a544722850824) plus the patch above. LGPL-3.0.
+
 boot/ut-init/rootfs-overlay/usr/share/stone/*.xml
     Edited copies of Android audio policy files (AOSP, The Linux
     Foundation). Apache-2.0; each keeps its header.

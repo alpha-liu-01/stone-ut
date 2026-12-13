@@ -2,16 +2,17 @@
 # Show or choose the panel refresh rate (stone).
 #
 #   stone-refresh-rate            saved setting and the panel's current mode
-#   sudo stone-refresh-rate 60    save 60 Hz and switch now
-#   sudo stone-refresh-rate 120   save 120 Hz (default) and switch now
+#   stone-refresh-rate 60         switch to 60 Hz now, and keep it
+#   stone-refresh-rate 120        switch to 120 Hz (default) now, and keep it
 #
-# The saved rate is applied at boot before the system compositor starts
-# (stone-display-setup.service), which is when Mir reads it and paces every
-# app by it. A switch made now changes the panel at once, but running apps
-# keep pacing themselves at the old rate until the display restarts: reboot,
-# or add --restart-display (restarts lightdm: open apps close, unlock again).
+# The switch is live: the panel, the compositors and running apps follow at
+# once (stone-display.service, docs/roadmap-release.md item 21). Without the
+# service (it did not start), root switches the panel directly and saves the
+# choice; the compositors then follow only if Mir's platform module has the
+# live-switch patches.
 RATE_FILE=/etc/stone/refresh-rate
 MODE="python3 -I /usr/lib/stone/display-mode.py"
+DEST="io.stone.Display1 /io/stone/Display1 io.stone.Display1"
 
 case "${1:-}" in
 "")
@@ -19,14 +20,13 @@ case "${1:-}" in
     echo "panel: $($MODE get)"
     ;;
 60|120)
-    [ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
-    mkdir -p "$(dirname "$RATE_FILE")"
-    echo "$1" > "$RATE_FILE"
-    $MODE set "$1" || exit 1
-    if [ "${2:-}" = --restart-display ]; then
-        systemctl restart lightdm
+    if busctl --system call $DEST SetRefreshRate u "$1" 2>/dev/null; then
+        echo "$1 Hz"
     else
-        echo "saved; apps fully pace at $1 Hz after a reboot (or: sudo $0 $1 --restart-display)"
+        [ "$(id -u)" = 0 ] || { echo "stone-display.service does not answer; run with sudo to switch directly"; exit 1; }
+        mkdir -p "$(dirname "$RATE_FILE")"
+        echo "$1" > "$RATE_FILE"
+        $MODE set "$1" || exit 1
     fi
     ;;
 *)
