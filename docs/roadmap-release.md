@@ -1579,7 +1579,152 @@ Image `out/halium14/boot-ut.img` SHA256 `976e0fdbf5c23c44fbd3fae71cdd0c2599fcd7d
   - No adbd crash, no GPU fault.
   - The one failed unit is `logrotate.service` ("stat of /var/log/syslog failed", "… auth.log failed"). That is lxc-android-config's logrotate file (item 5, !217) at its daily run, not this change.
 
-Items 1 to 5 of this item's "Apply" list are done. Left: the "Test first" table. The memory note "push single files only" also goes once the image is in.
+Items 1 to 5 of this item's "Apply" list are done. Left: the "Test first" table. The memory note "push single files only" was updated with item 3's image.
+
+### The "Test first" table (2026-12-12)
+
+**Read first:**
+- As phablet, then with `tools/phone-debug/stone-test-first-probe.sh` (root, read-only; filtered output, MAC addresses and long numbers masked).
+- The journal holds no kernel lines on this port: lxc-android-config sets journald's `ReadKMsg=no`. So old boots cannot show suspends or the kernel's side of anything.
+
+| Item | Found on stone | Decision |
+| --- | --- | --- |
+| `crtc_event` (`vblankoffdelay`) | `vblankoffdelay` -1, written by the vendor's `init.qcom.early_boot.sh` at container start; `crtc_event` 7.5 % of a core with the screen on and still | apply |
+| ims_rtp_daemon restart loop | the same failure as giuliac-ut ("qpDplMainLoop : DPL Initialize Failed", "SingoConfig::Init() … Unable to get DPLConfig", exit status 2); 308 restarts in 25 minutes | apply |
+| GNSS certificate service (`vendor.qti.hardware.cacert@1.0`) | declared in the vendor manifest, not running: the location service (pid 867) logs "Waited one second for vendor.qti.hardware.cacert" every second, and init "Could not find" it | apply |
+| A CPU floor in a user's cgroups | the cpu controller is in cgroup v2; `user.slice`, `user-32011.slice` and `user@32011.service` at `cpu.uclamp.min` 0.00 | apply (for UTDeck) |
+| The A/B slot marked successful | `bootctl`: current slot 1 (`_b`), marked successful; slot 0 marked too, not bootable (item 18) | not needed |
+| `console-setup.service` | active, result success | not needed |
+| 60 fps video | the cameras' target frame-rate ranges end at `[30 30]` (rear: 10-10, 15-15, 13-24, 15-24, 24-24, 13-30, 30-30; front: 10-10, 15-15, 15-24, 24-24, 10-30, 30-30) | not applicable |
+| repowerd "Failed to initialize libsuspend" | it then uses `LogindSystemPowerControl`, whose `allow_automatic_suspend()` is empty: **nothing ever starts a suspend** (see the suspend test below; first read as harmless) | to decide |
+| Wake-on-WLAN, suspend itself, the LE keyboard's scan during suspend | the Wi-Fi supports Wake-on-WLAN (magic packet, disconnect, patterns, GTK rekey) and nothing sets a trigger; `/sys/power/suspend_stats` 0 and 0 and the SoC's `vmin`/`vlow` counts 0 this boot, with USB power online (the cable keeps the phone awake) | a test unplugged, below |
+| The Bluetooth switch cutting the chip's power | | with the suspend test |
+| Game controllers' raw HID | no `/dev/hidraw*` without a pad | later, with a pad |
+
+**Fixes:**
+- **`usr/share/halium-overlay/android/vendor/bin/init.qcom.early_boot.sh`:** the vendor's script (`a95efbad…`, the phone's), with `echo 0` instead of `echo -1` for `vblankoffdelay` and a comment. It is bind-mounted over the vendor's by the Halium overlay, as `init.qcom.usb.rc` is. With 0 the vblank interrupt is no longer switched off and on for each frame. Mir keeps HWC vsync on while the display is on, so the composer asks for a vblank event every frame.
+- **`usr/share/halium-overlay/android/vendor/etc/init/ims_rtp_daemon.rc`:** the vendor's service (`499ad743…`, this vendor's group list), `disabled`, without its restart trigger on `vendor.ims.DATA_DAEMON_STATUS=1`. The daemon is IMS media on the application processor (Wi-Fi calling, video calls); VoLTE voice runs in the modem.
+- **`etc/systemd/system/user@.service.d/zz-stone-uclamp.conf`:** `max` in the three groups as each user's manager starts (giuliac-ut's).
+- **`usr/lib/stone/gnss-cacert.py` with `stone-gnss-cacert.service`** (as `radio`; giuliac-ut's, unchanged apart from a reference): registers `vendor.qti.hardware.cacert@1.0::IService/default` on hwbinder and answers `getCertificates` from Ubuntu's CA bundle, as the vendor's `CACertService.apk` does on Android.
+
+**Live test** (`tools/phone-debug/stone-test-first-fixes.sh`, until a reboot):
+
+| Test | Result |
+| --- | --- |
+| `vblankoffdelay` 0, screen on and still, 15 s each | `crtc_event` 9.1 % of a core before, 0.0 % after |
+| `ctl.stop vendor.ims_rtp_daemon` | `stopped`; no restart in the next 290 s (the last exit was 2.5 s before the stop); IMS still `Registered`, `VoiceCapable`, `SmsCapable`; a call and an SMS afterwards work (user) |
+| `cpu.uclamp.min` written | the three groups read `max` |
+| `gnss-cacert.py` started (see the image below) | "120 CA certificates", registered. The XTRA client (`LocSvc_xtra2`) asked twice for a root certificate and got one (`system:d4c339cb.0`) each time, then logged `onInjectXtraData … injectXtraData`: the assistance data downloaded and was handed to the GNSS engine. One more "Waited one second" line, before the registration |
+
+Image `out/halium14/boot-ut.img` SHA256 `ec1aab652a05fc51bdd6478774efc2b26cc057533e3e95227e3dcc4c1328df8f` (copy `boot-ut-ec1aab65.img`), kernel `#20`. Not flashed yet.
+- It is `976e0fdb…` (item 5) plus the four fixes above:
+  - the vendor's early-boot script with `vblankoffdelay` 0 (0755);
+  - `ims_rtp_daemon.rc`;
+  - the uclamp drop-in;
+  - `gnss-cacert.py` with its unit and wants link.
+- The kernel and the recovery's contents are identical.
+- To check after the boot:
+  - `vblankoffdelay` 0 and `crtc_event` near 0 % with the screen on;
+  - `init.svc.vendor.ims_rtp_daemon` stopped with no restarts, IMS registered, a call and an SMS;
+  - the three groups at `max`;
+  - `stone-gnss-cacert` active, with no "Waited one second" lines and an `injectXtraData`.
+
+### The suspend test (2026-12-12)
+
+`tools/phone-debug/stone-suspend-test.sh` (as phablet), after giuliac-ut's method (its `docs/stage4-hardware.md`, item 11):
+- the time asleep is `CLOCK_BOOTTIME` minus `CLOCK_MONOTONIC`;
+- the kernel's counters come from `/sys/power/suspend_stats`, the SoC's `soc_sleep/stats` and the 107 wakeup sources in `/sys/class/wakeup`;
+- a logger writes a line every 10 s while userspace runs.
+
+The run:
+- The phone was unplugged, the screen off, Bluetooth off, untouched for 6 minutes.
+- Then the PC pinged it over Wi-Fi every 2 s for 2 minutes.
+
+| | Result |
+| --- | --- |
+| Time asleep | 0 s: `CLOCK_BOOTTIME` and `CLOCK_MONOTONIC` stayed equal, and the logger wrote every 10 s throughout |
+| Suspends | 0 succeeded, 0 failed: **none was attempted** |
+| The SoC's deepest sleep (`vmin`) | 0 → 5061 in the 10 minutes off the cable (about 8 a second), and it stopped at the plug-in. Qualcomm's idle power collapse reaches it without a kernel suspend |
+| Wi-Fi | up throughout; 60 of 60 pings answered |
+| Wakeup sources that counted | `eventpoll` 713, `NETLINK` 709, the PMIC's RTC 489, `qrtr_ws` 193 (the modem), `usb_moded_input` 88, `fpc_ttw_wl` 84 (the fingerprint sensor), the battery 80 + 71, `IPA_WS` 54 |
+
+**Why nothing suspends:**
+- repowerd suspends automatically only through libsuspend (`src/adapters/libsuspend/libsuspend.c`), which tries three backends:
+  - earlysuspend;
+  - autosleep, if `/sys/power/autosleep` exists;
+  - legacy (`mem` to `/sys/power/state`), only if `/sys/power/wake_lock` does **not** exist.
+- This kernel has `CONFIG_PM_WAKELOCKS=y` and `# CONFIG_PM_AUTOSLEEP is not set`, so none of them fits: "Failed to initialize libsuspend".
+- repowerd's fallback, `LogindSystemPowerControl`, has an empty `allow_automatic_suspend()`. It never asks logind to suspend; logind's own idle action is blocked by repowerd's `idle` inhibitor.
+- Android's `system_suspend` runs in the container (pid 1645), but it suspends only once Android's framework enables autosuspend, which nothing does on Halium. It also knows nothing of Ubuntu Touch's screen or activity.
+
+**Compared with giuliac-ut:**
+- Its kernel has the same settings: `PM_AUTOSLEEP` not set, `PM_WAKELOCKS=y`. UBports' GKI defconfig has `PM_USERSPACE_AUTOSLEEP` instead.
+- Yet its suspends were attempted and failing even at stock. What started them there is not in its notes; most likely the Halium 16 side.
+- Its three fixes (Wake-on-WLAN, the vhci notifier, LL privacy) only matter once something suspends.
+
+**Ways for stone, to decide:**
+1. `CONFIG_PM_AUTOSLEEP=y` in this port's kernel (5.4 has `kernel/power/autosleep.c`). libsuspend then finds its autosleep backend and repowerd suspends as it is designed to: its wake lock held while the screen is on, autosleep when it is off. Needs a kernel build (`#21`) and its tests. Then Wake-on-WLAN, and the Bluetooth keyboard's unfiltered scan, which 5.4 cannot filter (item 21's table), become the next items.
+2. Find what starts the suspends on giuliac-ut first, and use the same here if it carries over.
+3. Leave it. With the screen off the SoC already reaches its deepest sleep state about 8 times a second; a standby drain measurement (a night unplugged) would say what a real suspend would add.
+
+**Decision (the user, 2026-12-12): way 1, autosleep in the kernel.**
+
+**Kernel `#21`:**
+- `CONFIG_PM_AUTOSLEEP=y` added to `kernel/config/halium-sunstone.fragment`.
+- `#21 SMP PREEMPT Sat Dec 12 23:10:50 EST 2026`, Image SHA256 `cb6a301dcc437ee42a6a99ab83752022999ad1c7f078c762fce74f7bd98c5c18`, kept as `out/halium14/Image-21`. `#20`'s Image, `.config` and `Module.symvers` are kept in `out/kernel-20/`.
+- The `.config` differs from `#20`'s only by `CONFIG_PM_AUTOSLEEP=y`.
+- `Module.symvers` is byte-identical (14,416 symbols, the same CRCs), so the vendor modules load as before. `struct wakeup_source` has no autosleep-only fields in this tree; the option adds `kernel/power/autosleep.c` (`pm_autosleep_init`, `queue_up_suspend_work`) and `/sys/power/autosleep`.
+- The build's three warnings are in files the full rebuild recompiled: `scripts/mod/modpost.c`, `qpnp-smb5.c` and NTSync's `ntsync.c`.
+- `ntsync.ko` and `hci_vhci.ko` came out byte-identical.
+
+**Wake-on-WLAN:** `etc/NetworkManager/conf.d/zz-stone-wake-on-wlan.conf`, `wifi.wake-on-wlan=8` (the magic packet, the vendor's `wowlan_triggers`), giuliac-ut's. Without a trigger, cfg80211 disconnects Wi-Fi at every suspend.
+
+Test image `out/halium14/boot-ut-b9d58a69.img` (SHA256 `b9d58a694f18c97a6da75ae8c70003b9a55d4845beefa4004e8177f1b3dc94ed`):
+- It is `ec1aab65…` with kernel `#21` and the Wake-on-WLAN file; the recovery's contents are identical.
+- To test after booting it:
+  - libsuspend's backend: repowerd logs no "Failed to initialize libsuspend";
+  - the suspend test unplugged, first with Bluetooth off: suspends succeed, time asleep counts up, Wi-Fi stays up and pings are answered;
+  - then with Bluetooth on and the LE keyboard paired: whether its unfiltered background scan keeps waking the phone;
+  - and as daily checks: a call coming in while asleep, an alarm, music with the screen off, charging.
+
+**Flashed 2026-12-12 (slot `_b`), the suspend test again** (unplugged, screen off, Bluetooth off, 6 quiet minutes, then 2 minutes of pings):
+- **Before unplugging:** `uname` `#21`, `/sys/power/autosleep` present (`off` with the cable in), repowerd's log without "Failed to initialize libsuspend". `iw phy phy0 wowlan show`: "wake up on magic packet".
+
+| | Kernel `#20` (no autosleep) | Kernel `#21` |
+| --- | --- | --- |
+| Time asleep | 0 s in about 10 minutes | **565 s** in about 11 minutes off the cable (about 83 %) |
+| Suspends | 0 succeeded, 0 failed (none attempted) | **212** succeeded, 71 failed (freeze 8, suspend 8, late 3, noirq 23); the last failure `c800000.qcom,icnss` (the Wi-Fi driver), -16 (busy) |
+| The SoC's `vmin` | 5061 | 2377 (fewer, since much of the time was suspended) |
+| Wi-Fi | up, 60 of 60 pings answered, 70 ms on average | up (logged at each wake-up), 60 of 60 pings answered, 233 ms on average: each ping woke the phone |
+| Wakeup sources | `eventpoll` 713, `NETLINK` 709, RTC 489, `qrtr_ws` 193 | `NETLINK` 5180, `eventpoll` 5178, `usb_moded_input` 580 (most at the unplug and the replug), `bq25890_charger` 276, `sc8551_standalone` 274 (the two charger chips), `qrtr_ws` 219 (the modem), `fpc_ttw_wl` 105 (the fingerprint sensor), RTC 85 |
+
+- giuliac-ut's comparable run slept 61 %.
+- What stands out: the charger chips' events, and the `NETLINK` and `eventpoll` sources, most likely the power-supply uevents that follow them. giuliac-ut found Android's health HAL waiting on the uevent socket with `EPOLLWAKEUP`.
+- Not looked into yet; the phone sleeps most of the time as it is.
+
+**With Bluetooth on and the LE keyboard connected** (the same test right after; the keyboard stayed connected, untouched):
+- Between the first and last unplugged log lines (598 s): asleep 273 s, about **46 %** (83 % with Bluetooth off).
+- Suspends +202, failed +97 (freeze +19, suspend +16, noirq +18).
+- Pings 60 of 60, 188 ms on average.
+- **New among the wakeup sources:** `4a84000.qcom,qup_uart` 368 (the Bluetooth chip's UART) and `hal_bluetooth_lock` 228 (the Bluetooth HAL's wake lock). The others were as in the first run: `eventpoll` 6221, `NETLINK` 6203, `qrtr_ws` 414, RTC 401, the charger chips 280 and 276.
+- So the connected keyboard, or the background scan for this phone's other paired LE devices, wakes the phone about every 1.6 s through the UART. Which of the two needs `btmon` (root) during an idle minute.
+- This port's 5.4 kernel cannot put devices with an IRK on the controller's accept list, so the scan is unfiltered (giuliac-ut's LL privacy fix needs 6.1). The keyboard is the user's to judge: disconnecting it when unused, or a fix found with `btmon`.
+
+**This image's other fixes, from boot:**
+- The Halium overlay mounts the vendor's `init.qcom.early_boot.sh` and `ims_rtp_daemon.rc` copies.
+- `crtc_event`: 0 ms of CPU in 10 s with the screen on.
+- No `ims_rtp_daemon` exit; IMS `Registered`, `VoiceCapable`, `SmsCapable`.
+- The three uclamp groups at `max`.
+- `stone-gnss-cacert` active; GNSS has not asked for certificates yet this boot, since no fix has been requested.
+- No failed units.
+
+**Daily checks while asleep (the user, 2026-12-13):** an incoming call with the screen off rang; an alarm set a few minutes ahead rang on time, unplugged with the screen off; music played on with the screen off, unplugged; charging works. **Kernel `#21` and image `b9d58a69…` are done.** The kernel fork's `stone-ut` branch has the fragment as a commit and still needs `CONFIG_PM_AUTOSLEEP=y` added (item 4).
+
+Left from the "Test first" table:
+- **The Bluetooth switch cutting the chip's power** (item 13's open "HAL dies while Bluetooth is off"): dmesg and logcat around a switch off and on.
+- **What wakes the phone with the keyboard connected** (`btmon` for an idle minute): the link, or the unfiltered background scan for the other paired devices.
+- **Game controllers' raw HID rule:** with a pad.
+- **Optional:** the charger chips' and `NETLINK` wake-ups with Bluetooth off.
 
 ### Upstream state (read 2026-12-12)
 

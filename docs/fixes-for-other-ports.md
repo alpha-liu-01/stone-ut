@@ -62,7 +62,8 @@ The prebuilt binaries in both repositories can be reused on another device only 
 | 19 | Kernel: NTSync for Wine | 5.4 and 6.1 kernels | not offered |
 | 20 | Kernel 6.1: MTP, Bluetooth reconnect, Bluetooth call audio | GKI 6.1 ports | kernel-android-common !13, !14, !15, drafts |
 | 21 | Kernel 5.4: wideband Bluetooth calls, AppArmor | 5.4 ports | docs.ubports.com !723, !724 |
-| 22 | Smaller items | see section 22 | various |
+| 22 | The phone never suspends: no libsuspend backend (`CONFIG_PM_AUTOSLEEP` missing) | Halium kernels with wake locks and no autosleep | not reported |
+| 23 | Smaller items | see section 23 | various |
 
 **Nothing has been merged into the 24.04-2.x archive yet.** The only merged change is libncicore #46, on its `master` branch.
 
@@ -317,7 +318,21 @@ Kernel 5.4 does not have the 5 s drop.
 - **AppArmor on 5.4:** the four commits in order, plus a build fix for newer 5.4 stable kernels: `stone-ut:kernel/patches/0011` to `0015`, documented in [docs.ubports.com !723](https://gitlab.com/ubports/docs/docs.ubports.com/-/merge_requests/723).
 - **Binder without a security context when the LSM has none:** `stone-ut:kernel/patches/0002`. UBports' GKI tree already has the same change.
 
-## 22. Smaller items
+## 22. The phone never suspends: no libsuspend backend
+
+- **Symptom:** with the screen off and the cable out, the phone never suspends. `/sys/power/suspend_stats/success` and `fail` both stay at 0: suspend isn't failing, it is never attempted. repowerd's log at start says "Failed to create LibsuspendSystemPowerControl: Failed to initialize libsuspend", then "Trying LogindSystemPowerControl".
+- **Who:** Halium kernels with `CONFIG_PM_WAKELOCKS=y` and without `CONFIG_PM_AUTOSLEEP` (`/sys/power/wake_lock` exists, `/sys/power/autosleep` doesn't), unless something on the Android side suspends instead. Many vendor 5.4 trees and UBports' GKI defconfig are configured like this.
+- **Cause:**
+  - libsuspend (`repowerd:src/adapters/libsuspend/libsuspend.c`) tries earlysuspend, then autosleep (needs `/sys/power/autosleep`), then legacy (needs `/sys/power/wake_lock` to be absent). With wake locks and no autosleep, none fits.
+  - repowerd's fallback, `LogindSystemPowerControl`, has an empty `allow_automatic_suspend()`, so it never asks for a suspend. Its `idle` inhibitor also blocks logind's own idle action.
+- **Check:** `ls /sys/power/autosleep`; repowerd's start-up lines; `suspend_stats` after a few minutes unplugged with the screen off. Measure time asleep as `CLOCK_BOOTTIME` minus `CLOCK_MONOTONIC`: `stone-ut:tools/phone-debug/stone-suspend-test.sh` does it as phablet, with the wakeup sources. The journal can't show it, because lxc-android-config's journald doesn't read the kernel log.
+- **Fix:** `CONFIG_PM_AUTOSLEEP=y` in the kernel. On stone's 5.4 it changed no exported symbol (`Module.symvers` byte-identical), so the vendor modules were unaffected. With it, repowerd uses libsuspend's autosleep backend.
+- **Also needed once the phone suspends:** a Wake-on-WLAN trigger (fix 13), or Wi-Fi drops at every suspend.
+- **Tested:** stone was asleep 83% of 11 minutes unplugged (212 suspends; before: 0 s). Incoming calls, alarms, music with the screen off and charging all work while it sleeps. A connected Bluetooth keyboard lowered it to 46%, through the chip's UART.
+- **Notes:** `stone-ut:docs/roadmap-release.md`, item 21, "The suspend test".
+- **Upstream:** not reported. The empty logind backend could be raised with repowerd, and the kernel option belongs in a port's own config.
+
+## 23. Smaller items
 
 | Fix | Who | Where |
 | --- | --- | --- |
